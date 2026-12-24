@@ -27,7 +27,6 @@ export function CampusAgenda({ events, notes, id, zoneId, send, onNavigate }: { 
   const [noteZone, setNoteZone] = useState(zoneId || 'meeting'), [note, setNote] = useState('');
   const selectedNotes = notes.filter(item => item.zoneId === noteZone);
   return <>
-    <div className="panel-heading"><span className="eyebrow">MAKE TIME FOR YOUR TEAM</span><h2>A little planning.<span>✳</span></h2><p>Good things happen when you get together.</p></div>
     <div className="panel-switch"><button className={tab === 'agenda' ? 'selected' : ''} onClick={() => setTab('agenda')}><CalendarDays size={15} /> Agenda</button><button className={tab === 'notes' ? 'selected' : ''} onClick={() => setTab('notes')}><NotebookPen size={15} /> Meeting notes</button></div>
     {tab === 'agenda' ? <>
       <div className="section-action"><span>YOUR CAMPUS CALENDAR</span><button className="small-button" onClick={() => { setPlannerError(''); setCreating(true); }}><Plus size={14} /> Plan a meet</button></div>
