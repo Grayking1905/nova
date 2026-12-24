@@ -6,6 +6,7 @@ import { drawMap } from './draw';
 import { drawConversationRange } from './components/ConversationRange';
 import { drawPathTrail } from './components/PathTrail';
 import { createScene } from './components/Scene';
+import { walkSpeed } from './components/AvatarMotion';
 import { drawInteraction } from './components/InteractionHint';
 
 type Props = { me: Player; players: Player[]; messages: ChatMessage[]; zoom: number; target: {x:number;y:number;nonce:number}|null; interactions:WorldInteraction[]; fixtureStates:Record<string,boolean>; presentationZone?:string; onRequest:(fixture:Fixture)=>void; onCancelNavigate:()=>void; blocked: boolean; onMove: (p: Pick<Player,'x'|'y'|'direction'|'moving'|'seated'>) => void; onInteract: (fixture:Fixture) => void; onNearby: (fixture:Fixture|undefined) => void; onChat:()=>void };
@@ -33,8 +34,9 @@ export default function World(props:Props){
       if(s.blocked||document.querySelector('dialog[open]')){keys.clear();path=[];}
       if(s.me.seatId!==lastSeat){lastSeat=s.me.seatId;local.seatId=s.me.seatId;local.seated=s.me.seated;if(s.me.seatId){local.x=s.me.x;local.y=s.me.y;path=[];keys.clear();}}
       let dx=Number(keys.has('d')||keys.has('arrowright'))-Number(keys.has('a')||keys.has('arrowleft'));let dy=Number(keys.has('s')||keys.has('arrowdown'))-Number(keys.has('w')||keys.has('arrowup'));
-      let travel=dt*340;
-      if(!dx&&!dy&&path.length){const next=path[0],dist=Math.hypot(next.x-local.x,next.y-local.y);if(dist<0.01)path.shift();else{travel=Math.min(travel,dist);dx=(next.x-local.x)/dist;dy=(next.y-local.y)/dist;}}
+      let travel=dt*walkSpeed;
+      while(path.length&&Math.hypot(path[0].x-local.x,path[0].y-local.y)<.01)path.shift();
+      if(!dx&&!dy&&path.length){const next=path[0],dist=Math.hypot(next.x-local.x,next.y-local.y);travel=Math.min(travel,dist);dx=(next.x-local.x)/dist;dy=(next.y-local.y)/dist;}
       const length=Math.hypot(dx,dy);local.moving=length>0&&!s.blocked;
       if(local.moving){local.seated=false;local.seatId=null;dx=dx/length*travel;dy=dy/length*travel;const oldX=local.x,oldY=local.y;if(canStand(local.x+dx,local.y))local.x+=dx;if(canStand(local.x,local.y+dy))local.y+=dy;if(Math.abs(dx)>Math.abs(dy))local.direction=dx>0?'right':'left';else local.direction=dy>0?'down':'up';if(local.x===oldX&&local.y===oldY){path=[];local.moving=false;}}
       if((local.moving&&now-lastSend>85)||local.moving!==previousMoving){lastSend=now;state.current.onMove({...local});}previousMoving=local.moving;

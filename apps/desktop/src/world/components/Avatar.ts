@@ -1,36 +1,65 @@
+import { drawAvatarAccessories } from './AvatarAccessories';
+import { drawAvatarReactionEffects } from './AvatarReactionEffects';
 import type { Avatar } from '../../types';
+import { createAvatarMotion, orientation } from './AvatarMotion';
 import type { AvatarPose, Facing } from './AvatarMotion';
+import { armPose, bodyPose } from './AvatarStride';
 import { drawAvatarLegs, drawAvatarArm, drawAvatarTorso } from './AvatarBody';
 import { drawAvatarFace } from './AvatarFace';
 import { drawHairBack, drawHairFront } from './AvatarHair';
 import { oval } from './AvatarPaint';
 
-export type AvatarDrawOptions = { moving?:boolean; direction?:Facing; tick?:number; selected?:boolean; seated?:boolean; hand?:boolean; pose?:AvatarPose };
-export const AVATAR_HEIGHT=104;
+export type AvatarDrawOptions = { moving?:boolean; direction?:Facing; tick?:number; selected?:boolean; seated?:boolean; hand?:boolean; reducedMotion?:boolean; pose?:AvatarPose };
+export const AVATAR_HEIGHT=114;
 
-export function drawAvatar(c:CanvasRenderingContext2D,avatar:Avatar,x:number,y:number,options:AvatarDrawOptions={}) {
-  const tick=options.tick||0,direction=options.direction||'down';
-  const p:AvatarPose=options.pose||{phase:tick/135,walk:Number(!!options.moving),seat:Number(!!options.seated),raised:Number(!!options.hand),wave:0,clap:0,celebrate:0,facing:direction==='left'?-1:direction==='right'?1:0,back:Number(direction==='up'),gestureTime:0,blink:0,breath:Math.sin(tick/720)*.65,lean:0,hairSway:0};
-  const bounce=Math.abs(Math.sin(p.phase*2))*1.45*p.walk;
-  const hop=Math.abs(Math.sin(p.gestureTime/140))*3*p.celebrate;
+function simplePose(o: AvatarDrawOptions) {
+  const p=createAvatarMotion('preview').pose;
+  const tick=o.reducedMotion?0:o.tick||0;
+  p.walk=Number(!!o.moving&&!o.reducedMotion&&!o.seated);
+  p.phase=tick/90;p.seat=Number(!!o.seated);p.raised=Number(!!o.hand);
+  p.facing=o.direction==='left'?-1:o.direction==='right'?1:0;
+  p.back=Number(o.direction==='up');
+  p.yaw=p.hipAngle=p.headAngle=p.back?Math.PI:p.facing*Math.PI/2;
+  p.breath=Math.sin(tick/655)*.75;
+  return p;
+}
+
+export function drawAvatar(c:CanvasRenderingContext2D,a:Avatar,x:number,y:number,o:AvatarDrawOptions={}) {
+  const p=o.pose||simplePose(o);
+  const body=bodyPose(p);
   c.save();c.translate(x,y);c.lineCap='round';c.lineJoin='round';
-  oval(c,1,5,22-bounce*.6,7.5-bounce*.25,'#25374720');
-  oval(c,0,4,15,4,'#25374716');
-  if(options.selected){
+  c.save();c.translate(5+body.hipX*.6,2);c.rotate(-.16);c.scale(1.26,.45);
+  const shadow=c.createRadialGradient(0,0,0,0,0,28);
+  shadow.addColorStop(0,'#20182e81');shadow.addColorStop(.68,'#1f193347');shadow.addColorStop(1,'#20193500');
+  c.globalAlpha=1-body.jump*.48;
+  oval(c,0,0,28,28,shadow);c.restore();
+  if(o.selected){
     oval(c,0,5,29,11,'#ad94da18');c.beginPath();c.ellipse(0,5,28,10.5,0,0,Math.PI*2);c.strokeStyle='#ac8bdcbb';c.lineWidth=2;c.stroke();
     oval(c,-19,11,2.3,1.3,'#e9d8fa');oval(c,19,11,2.3,1.3,'#e9d8fa');
   }
-  c.save();c.scale(1-Math.abs(p.facing)*.13,1);
-  drawAvatarLegs(c,p);
-  c.translate(0,p.seat*5+p.breath-bounce-hop);c.translate(0,-25);c.rotate(p.lean);c.translate(0,25);
-  drawHairBack(c,avatar,p);
-  const far=p.facing<-.2?1:-1;
-  drawAvatarArm(c,avatar,p,far,false);
-  drawAvatarTorso(c,avatar,p);
-  drawAvatarFace(c,avatar,p);
-  drawHairFront(c,avatar,p);
-  drawAvatarArm(c,avatar,p,-far,true);
-  // Both arms remain in front for clapping, while the back view retains its silhouette.
-  if(p.clap>.15||p.celebrate>.15)drawAvatarArm(c,avatar,p,far,true);
-  c.restore();c.restore();
+  drawAvatarLegs(c,p,a,body);
+  // The pelvis carries the weight. Spine and head counterbalance the planted leg.
+  c.translate(body.hipX,body.hipY);
+  c.rotate(body.shoulders);
+  c.scale(1.03+p.breath*.009,1.09-p.breath*.013);
+  c.translate(0,23);
+  const neck=()=>{
+    c.translate(body.headX,-49+body.headY);c.rotate(body.headTilt);
+    c.scale(.789,.772);c.translate(0,48);
+  };
+  const head={...p,...orientation(p.headAngle+body.twist*.06)};
+  c.save();neck();drawHairBack(c,a,head);c.restore();
+  const arms=[-1,1].map(side=>({side,arm:armPose(p,body,side)})).sort((a,b)=>a.arm.depth-b.arm.depth);
+  const behind=(arm:typeof arms[number]['arm'])=>arm.depth< -3.2;
+  for(const {side,arm} of arms)if(behind(arm))drawAvatarArm(c,a,p,arm,side);
+  drawAvatarTorso(c,a,p,body);
+  c.save();neck();
+  drawAvatarFace(c,a,head);
+  drawHairFront(c,a,head);
+  drawAvatarAccessories(c,a,head);
+  c.restore();
+  for(const {side,arm} of arms)if(!behind(arm))drawAvatarArm(c,a,p,arm,side);
+  const hand=arms.find(({side})=>side===1)!.arm;
+  drawAvatarReactionEffects(c,p,!!o.reducedMotion,hand);
+  c.restore();
 }

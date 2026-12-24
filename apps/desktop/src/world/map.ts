@@ -45,18 +45,18 @@ for(const z of zones) {
     add(z,id,'board',300,85,460,78,'Open shared whiteboard');
     conference(z,z.id);
     add(z,`${z.id}-screen`,'screen',60,220,115,80,'Present to this room');
-    add(z,`${z.id}-shelf`,'shelf',820,260,145,54,'Browse the bookshelf');
+    add(z,`${z.id}-shelf`,'shelf',820,260,145,54,'Open shared resource library');
     if(z.id==='sprint')add(z,'sprint-notices','noticeboard',810,145,122,91,'Read team moments');
   } else if(z.id==='work') {
     for(let row=0;row<2;row++)for(let col=0;col<4;col++) {
       const n=row*4+col+1,x=70+col*240,y=175+row*240;
-      add(z,`desk-${n}`,'desk',x,y,180,80,'Share at this workstation');
+      add(z,`desk-${n}`,'desk',x,y,180,80,'Start a focus session');
       seat(z,`desk-chair-${n}`,x+64,y+140);
     }
   } else if(z.id==='hub') {
     add(z,'reception','table',385,190,290,105,'Say hello',undefined,'reception');
     add(z,'hub-directory','noticeboard',810,195,122,130,'Explore campus');
-    add(z,'hub-books','shelf',65,365,145,54,'Browse the bookshelf');
+    add(z,'hub-books','shelf',65,365,145,54,'Open shared resource library');
     add(z,'hub-sofa','sofa',355,430,350,83,undefined,'#aaa08b');
     [250,420,590,760].forEach((x,i)=>{seat(z,`hub-seat-a-${i}`,x,340);seat(z,`hub-seat-b-${i}`,x,525);});
   } else if(z.id==='garden') {
@@ -64,7 +64,7 @@ for(const z of zones) {
     add(z,'garden-bench','sofa',345,140,370,80,undefined,'#568f79');
     add(z,'garden-table','table',105,285,140,85);
     for(let i=0;i<4;i++){seat(z,`garden-west-${i}`,290,245+i*80);seat(z,`garden-east-${i}`,730,245+i*80);}
-    add(z,'garden-books','shelf',820,300,140,54,'Browse the bookshelf');
+    add(z,'garden-books','shelf',820,300,140,54,'Open shared resource library');
   } else if(z.id==='lounge') {
     add(z,'cafe','coffee',350,80,350,105,'Brew a coffee');
     add(z,'lounge-sofa','sofa',135,265,310,85,undefined,'#bd8379');
@@ -74,7 +74,7 @@ for(const z of zones) {
     [125,390,605,870].forEach((x,i)=>{seat(z,`lounge-seat-a-${i}`,x,370);seat(z,`lounge-seat-b-${i}`,x,525);});
     add(z,'lounge-arcade','arcade',60,115,92,112,'Play a quick break game');
   } else if(z.id==='library') {
-    [110,375,640].forEach((x,i)=>add(z,`library-shelf-${i}`,'shelf',x,130,180,65,'Browse the bookshelf'));
+    [110,375,640].forEach((x,i)=>add(z,`library-shelf-${i}`,'shelf',x,130,180,65,'Open shared resource library'));
     add(z,'library-table','table',365,320,330,120,undefined,undefined,'conference');
     [240,410,580,750].forEach((x,i)=>{seat(z,`library-seat-a-${i}`,x,245);seat(z,`library-seat-b-${i}`,x,500);});
     add(z,'library-sofa','sofa',820,270,150,85,undefined,'#b49782');
@@ -101,14 +101,31 @@ export function audible(a:{x:number;y:number;availability?:string},b:{x:number;y
 const step=25,cols=Math.floor(WORLD.width/step),rows=Math.floor(WORLD.height/step);
 const cell=(index:number)=>({x:(index%cols)*step+step/2,y:Math.floor(index/cols)*step+step/2});
 const walkable=Uint8Array.from({length:cols*rows},(_,i)=>{const p=cell(i);return Number(canStand(p.x,p.y));});
-function clearSegment(a:{x:number;y:number},b:{x:number;y:number}) {const count=Math.ceil(Math.hypot(a.x-b.x,a.y-b.y)/8);for(let i=1;i<=count;i++)if(!canStand(a.x+(b.x-a.x)*i/count,a.y+(b.y-a.y)*i/count))return false;return true;}
+// Clip the segment against each obstacle expanded by the player radius.
+// This also catches short diagonal crossings at furniture corners.
+function clearSegment(a:{x:number;y:number},b:{x:number;y:number}) {
+  const dx=b.x-a.x,dy=b.y-a.y;
+  return !obstacles.some(o=>{
+    const left=o.x-15,right=o.x+o.w+15,top=o.y-15,bottom=o.y+o.h+15;
+    if(!dx&&(a.x<=left||a.x>=right))return false;
+    if(!dy&&(a.y<=top||a.y>=bottom))return false;
+    const startX=dx?((dx>0?left:right)-a.x)/dx:0;
+    const endX=dx?((dx>0?right:left)-a.x)/dx:1;
+    const startY=dy?((dy>0?top:bottom)-a.y)/dy:0;
+    const endY=dy?((dy>0?bottom:top)-a.y)/dy:1;
+    return Math.max(0,startX,startY)<Math.min(1,endX,endY);
+  });
+}
 export function findPath(start:{x:number;y:number},end:{x:number;y:number}) {
   if(!canStand(start.x,start.y))return [];
+  if(canStand(end.x,end.y)&&clearSegment(start,end))return [{x:end.x,y:end.y}];
   const nearest=(p:{x:number;y:number},checkStart:boolean)=>{let best=-1,distance=Infinity;const px=Math.floor(p.x/step),py=Math.floor(p.y/step);for(let y=Math.max(1,py-7);y<=Math.min(rows-2,py+7);y++)for(let x=Math.max(1,px-7);x<=Math.min(cols-2,px+7);x++){const i=y*cols+x,q=cell(i),d=Math.hypot(q.x-p.x,q.y-p.y);if(walkable[i]&&d<distance&&(!checkStart||clearSegment(p,q))){best=i;distance=d;}}return best;};
   const first=nearest(start,true),last=nearest(end,false);if(first<0||last<0)return [];
   const previous=new Int32Array(cols*rows).fill(-2),queue=new Int32Array(cols*rows);let head=0,tail=1;queue[0]=first;previous[first]=-1;
   while(head<tail){const i=queue[head++];if(i===last)break;for(const n of [i-1,i+1,i-cols,i+cols]){if(n<0||n>=previous.length||Math.abs((i%cols)-(n%cols))>1||previous[n]!==-2||!walkable[n])continue;previous[n]=i;queue[tail++]=n;}}
   if(previous[last]===-2)return [];
   const route:{x:number;y:number}[]=[];for(let i=last;i!==-1;i=previous[i])route.push(cell(i));route.reverse();
-  return route.filter((p,i)=>i===0||i===route.length-1||((p.x-route[i-1].x)!==(route[i+1].x-p.x))||((p.y-route[i-1].y)!==(route[i+1].y-p.y)));
+  const corners=route.filter((p,i)=>i===0||i===route.length-1||((p.x-route[i-1].x)!==(route[i+1].x-p.x))||((p.y-route[i-1].y)!==(route[i+1].y-p.y)));
+  if(corners.length>1&&clearSegment(start,corners[1]))corners.shift();
+  return corners;
 }

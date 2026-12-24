@@ -1,54 +1,107 @@
-import { useEffect, useRef } from 'react';
-import { ArrowRight, Coffee, Gamepad2, HelpCircle, MapPin, MessageCircle, PenTool, Sparkles, Users } from 'lucide-react';
-import { drawAvatar, drawMap } from '../world/draw';
-import { SPAWN, WORLD } from '../world/map';
+import { useEffect, useState } from 'react';
+import { ArrowDown, ArrowUp, ArrowUpRight, Check, Footprints, Menu, Plus, Shuffle, Smile, X } from 'lucide-react';
+import { characterPresets } from '../world/avatarOptions';
 import { AvatarPreview } from './AvatarPreview';
-import type { Avatar } from '../types';
+import { UserPhoto } from './auth/UserPhoto';
+import { CampusTour } from './front/CampusTour';
+import { StudioGuide } from './front/StudioGuide';
+import { StudioScene } from './front/StudioScene';
+import type { AccountUser } from '../types';
+import '@fontsource-variable/archivo/standard.css';
+import './FrontPage.css';
 
-const sample: Avatar = { name: 'Maya', skin: '#d8a17b', hair: '#302332', shirt: '#8a70bc', style: 'long' };
-function CampusPreview() {
-  const ref = useRef<HTMLCanvasElement>(null);
+const news = [
+  ['Available', 'A shared resource library', 'Open a bookshelf to share files and links with everyone in your workplace. Folders keep project resources together.'],
+  ['Available', 'More ways to express yourself', 'Pick from six character presets, mix outfits and accessories, and try 16 reactions, from a thoughtful pause to a celebration.'],
+  ['Available', 'Profiles that travel with you', 'Your photo, handle and avatar follow you across workplaces. Each workplace keeps its own conversations and files.'],
+  ['Exploring', 'A campus you can arrange', 'We’re exploring room layouts that teams can customize, from desk placement to gathering spaces.'],
+  ['Exploring', 'Calendar connections', 'Today you can export a meeting to your calendar. Connecting calendars directly is an idea for a future release.'],
+];
+const gestures = ['wave','dance','celebrate','think','coffee','heart'] as const;
+type Props = {
+  onEnter: () => void;
+  onHelp?: () => void;
+  user?: AccountUser;
+  onProfile?: () => void;
+  onSignIn?: () => void;
+};
+export function WelcomeScreen({onEnter,onHelp,user,onProfile,onSignIn}:Props) {
+  const [menu,setMenu] = useState(false);
+  const [upcoming,setUpcoming] = useState(false);
+  const action = user ? 'Enter workplace' : 'Get started';
+  const [character, setCharacter] = useState(0);
+  const [walking, setWalking] = useState(false);
+  const changeCharacter = () => setCharacter(current => (current + 1) % characterPresets.length);
+
   useEffect(() => {
-    const canvas = ref.current!, c = canvas.getContext('2d')!;
-    c.setTransform(1, 0, 0, 1, 0, 0); c.clearRect(0, 0, canvas.width, canvas.height);
-    c.scale(canvas.width / WORLD.width, canvas.height / WORLD.height); drawMap(c);
-    drawAvatar(c, sample, SPAWN.x, SPAWN.y, { selected: true });
-    drawAvatar(c, { ...sample, shirt: '#5c8e75', style: 'curly' }, 2860, 1440);
-    drawAvatar(c, { ...sample, shirt: '#a46c65' }, 1750, 630);
+    const id = location.hash.slice(1);
+    if (['tour', 'avatars', 'updates'].includes(id)) {
+      document.getElementById(id)?.scrollIntoView({ behavior: 'instant' });
+    }
   }, []);
-  return <canvas ref={ref} width={1200} height={867} aria-label="Preview of Nova’s nine-room campus" />;
-}
 
-export function WelcomeScreen({ onEnter, onHelp }: { onEnter: () => void; onHelp: () => void }) {
-  return <>
-    <header className="landing-header">
-      <a className="brand" href="./"><span className="brand-symbol">n<span>·</span></span><strong>nova<span>your little work world</span></strong></a>
-      <nav className="landing-nav" aria-label="Welcome navigation"><a href="#possibilities">The possibilities</a><button className="quiet-button" onClick={onHelp}><HelpCircle size={17} /> How to play</button><button className="outline-button" onClick={onEnter}>Join your team <ArrowRight size={16} /></button></nav>
+  return <div className="nv-front" id="home" onKeyDown={event => { if (event.key === 'Escape') setMenu(false); }}>
+    <header>
+      <a href="#home" className="nv-logo">nova<span>✳</span></a>
+      <nav className={menu ? 'is-open' : ''} onClick={() => setMenu(false)}>
+        <a href="#tour">Office tour</a><a href="#avatars">Avatars</a>
+        <a href="#updates" onClick={() => setUpcoming(false)}>What’s new</a>
+        <a href="#updates" onClick={() => setUpcoming(true)}>Roadmap</a>
+        {onHelp && <button onClick={onHelp}>How to play</button>}
+      </nav>
+      <div className="nv-actions">
+        {user ? <button aria-label="Your profile" onClick={onProfile}><UserPhoto name={user.name} url={user.photoUrl}/></button> : <button onClick={onSignIn}>Sign in</button>}
+        <button className="nv-pill" onClick={onEnter}>{action}<ArrowUpRight size={17}/></button>
+        <button className="nv-menu" aria-label="Menu" aria-expanded={menu} onClick={() => setMenu(!menu)}>{menu ? <X/> : <Menu/>}</button>
+      </div>
     </header>
-    <main className="landing-main">
-      <section className="hero-copy">
-        <span className="eyebrow hero-eyebrow"><span className="status-dot" /> A LITTLE WORLD. A LOT OF POSSIBILITIES.</span>
-        <h1>Your team’s<br /><em>happy place<span className="hero-spark">✳</span></em></h1>
-        <p>Less “you’re on mute.” More “come sit with us.”<br />A playful place to work, wander, and make<br className="desktop-break" /> great things happen together.</p>
-        <div className="hero-cta"><button className="primary-button enter-button" onClick={onEnter}>Enter workplace <ArrowRight size={21} /></button><span><MapPin size={14} /> Your next great idea starts here.</span></div>
-        <div className="hero-companions"><div className="companion-faces"><span>✿</span><span>☺</span><span>✦</span></div><p>Built for your people.<br /><strong>And their big, beautiful ideas.</strong></p></div>
+    <main>
+      <section className="nv-hero">
+        <StudioScene/>
+        <div className="nv-copy">
+          <h1 aria-label="Work together. Play together.">
+            <span className="nv-roll" aria-hidden="true"><b>Work<br/>Play<br/>Work</b></span>
+            <em>Together.</em>
+          </h1>
+          <p>Nova is a shared 2D office for remote teams. Walk over to chat, sketch ideas, or grab a virtual coffee.</p>
+          <a className="nv-pill" href="#tour">Explore all 9 rooms <ArrowDown size={20}/></a>
+        </div>
+        <StudioGuide character={character}/>
+        <button className="nv-switch" onClick={changeCharacter}><Shuffle size={16}/> Switch avatar</button>
       </section>
-      <section className="hero-world" aria-label="Explore the Nova campus">
-        <span className="world-sticker sticker-sage"><Coffee size={16} /> Coffee break, anyone?</span>
-        <div className="campus-preview"><div className="preview-window-bar"><span><i /><i /><i /></span><strong><span className="status-dot" /> NOVA CAMPUS</strong><span>01 / YOUR WORLD</span></div><CampusPreview /><div className="preview-caption"><span><Users size={15} /> Room for all your ideas</span><span>9 spaces · one team</span></div></div>
-        <div className="hello-card"><div className="hello-avatar"><AvatarPreview avatar={sample} size={75} portrait /></div><div><span>A LITTLE PREVIEW</span><strong>Hey, you made it! <span>👋</span></strong><small>Pull up a chair. Make yourself at home.</small></div></div>
-        <span className="world-sticker sticker-peach"><Sparkles size={15} /> Good work. Great company.</span>
-        <span className="hero-orbit orbit-one" aria-hidden="true">✦</span><span className="hero-orbit orbit-two" aria-hidden="true">✳</span>
+      <CampusTour character={character} changeCharacter={changeCharacter}/>
+      <section className="nv-cast" id="avatars">
+        <div className="nv-ribbon" aria-hidden="true">{Array.from({length: 5}, (_, i) => <span key={i}>Meet ✳ Make ✳ Play ✳ </span>)}</div>
+        <h2>Pick your player<span>.</span></h2>
+        <p>Choose a look for the tour. In your workplace, you can mix hairstyles, outfits and accessories.</p>
+        <div className="nv-lineup">
+          {characterPresets.map((preset, i) => <button key={preset.label} onClick={() => setCharacter(i)}
+            aria-label={preset.label} aria-pressed={character === i}>
+            <AvatarPreview avatar={{ ...preset, name: preset.label }} mode={walking?'walk':gestures[i]}/>
+            <span>{character === i && <Check size={15} strokeWidth={3}/>}{preset.label}</span>
+          </button>)}
+        </div>
+        <div className="nv-cast-actions">
+          <button className="nv-pill nv-preview-motion" type="button" onClick={()=>setWalking(!walking)}>
+            {walking ? <><Smile size={18}/> Show reactions</> : <><Footprints size={18}/> Preview walk</>}
+          </button>
+          <a className="nv-pill" href="#tour">Try {characterPresets[character].label} in the office <ArrowUp size={18}/></a>
+        </div>
+      </section>
+      <section className="nv-updates" id="updates">
+        <h2>What’s new<br/>at Nova<span>✳</span></h2>
+        <div className="nv-tabs">
+          <button aria-pressed={!upcoming} onClick={() => setUpcoming(false)}>Latest updates</button>
+          <button aria-pressed={upcoming} onClick={() => setUpcoming(true)}>Roadmap</button>
+        </div>
+        {news.filter(([status]) => status === (upcoming ? 'Exploring' : 'Available')).map(([status,title,detail]) =>
+          <details key={title}><summary><small>{status}</small>{title}<Plus/></summary><p>{detail}</p></details>)}
       </section>
     </main>
-    <section className="possibilities" id="possibilities" aria-label="Things to do in Nova">
-      <div className="possibilities-heading"><span className="eyebrow">A WORKDAY WITH A LITTLE MORE LIFE</span><h2>Make room for the good stuff.</h2></div>
-      <div className="possibility-cards">
-        <button onClick={onEnter} className="possibility-card sage"><span className="possibility-icon"><MessageCircle size={25} /></span><div><h3>Meet naturally.</h3><p>Walk over. Say hello. Feel a little closer.</p></div><ArrowRight size={18} /></button>
-        <button onClick={onEnter} className="possibility-card lilac"><span className="possibility-icon"><PenTool size={25} /></span><div><h3>Make something great.</h3><p>Share a screen or sketch your next big idea.</p></div><ArrowRight size={18} /></button>
-        <button onClick={onEnter} className="possibility-card peach"><span className="possibility-icon"><Gamepad2 size={25} /></span><div><h3>Take the scenic route.</h3><p>A garden, a coffee, a game. A proper break.</p></div><ArrowRight size={18} /></button>
-      </div>
-    </section>
-    <footer className="landing-footer"><span><span className="brand-mini">n·</span> MADE FOR BEING TOGETHER</span><span>Work feels better with a little wonder.</span><button onClick={onEnter}>See you inside <ArrowRight size={14} /></button></footer>
-  </>;
+    <footer>
+      <h2>See you inside<span>.</span></h2>
+      <button className="nv-pill" onClick={onEnter}>{action}<ArrowUpRight/></button>
+      <a href="#home">Back to top <ArrowUp size={18}/></a>
+    </footer>
+  </div>;
 }
