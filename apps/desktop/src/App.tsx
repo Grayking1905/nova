@@ -1,5 +1,6 @@
 import { useAuth } from './hooks/useAuth';
 import { AuthScreen } from './components/auth/AuthScreen';
+import { AccountEmailScreen } from './components/auth/AccountEmailScreen';
 import { AuthWelcome, AuthSplash } from './components/auth/AuthWelcome';
 import { ProfileDialog } from './components/auth/ProfileDialog';
 import { UserPhoto } from './components/auth/UserPhoto';
@@ -35,7 +36,43 @@ import './index.css';
 const defaultAvatar:Avatar={name:'',skin:'#d8a17b',hair:'#302332',shirt:'#8a70bc',style:'short'};
 
 
-function App(){const auth=useAuth();if(auth.loading)return <AuthSplash/>;if(!auth.user)return <AuthScreen auth={auth}/>;return <><WorkplaceApp key={auth.user.id} auth={auth}/>{auth.welcome&&<AuthWelcome user={auth.user} warning={auth.warning} onClose={auth.dismissWelcome}/>}</>;}
+function readEmailAction(): { action: 'verify' | 'reset'; token: string } | null {
+  const params = new URLSearchParams(location.hash.slice(1));
+  const action = params.get('action');
+  return action === 'verify' || action === 'reset' ? { action, token: params.get('token') || '' } : null;
+}
+
+function App() {
+  const auth = useAuth();
+  const [emailAction, setEmailAction] = useState(readEmailAction);
+  useEffect(() => {
+    const updateAction = () => setEmailAction(readEmailAction());
+    window.addEventListener('hashchange', updateAction);
+    return () => window.removeEventListener('hashchange', updateAction);
+  }, []);
+  const [recoveryEmail, setRecoveryEmail] = useState<string | null>(null);
+  const [preferSignIn, setPreferSignIn] = useState(false);
+  const [showAccount, setShowAccount] = useState(() => new URLSearchParams(location.search).has('room'));
+  function openAccount(signIn: boolean) {
+    setPreferSignIn(signIn);
+    setShowAccount(true);
+    window.scrollTo(0, 0);
+  }
+  const returnToAccount = () => {
+    if (emailAction) history.replaceState(history.state, '', location.pathname + location.search);
+    setEmailAction(null);
+    setRecoveryEmail(null);
+    openAccount(true);
+  };
+
+  if (auth.loading) return <AuthSplash/>;
+  if (emailAction) return <AccountEmailScreen key={emailAction.token} mode={emailAction.action} token={emailAction.token} auth={auth} onBack={returnToAccount}/>;
+  if (recoveryEmail !== null) return <AccountEmailScreen mode="forgot" email={recoveryEmail} auth={auth} onBack={returnToAccount}/>;
+  if (!auth.user && !showAccount) return <WelcomeScreen onEnter={()=>openAccount(false)} onSignIn={()=>openAccount(true)}/>;
+  if (!auth.user) return <AuthScreen auth={{...auth, signedOut:preferSignIn}} onForgot={setRecoveryEmail}/>;
+  if (auth.user.emailVerificationRequired !== false && !auth.user.emailVerifiedAt) return <AccountEmailScreen mode="pending" auth={auth} onBack={auth.logout}/>;
+  return <><WorkplaceApp key={auth.user.id} auth={auth}/>{auth.welcome&&<AuthWelcome user={auth.user} warning={auth.warning} onClose={auth.dismissWelcome}/>}</>;
+}
 
 function WorkplaceApp({auth}:{auth:ReturnType<typeof useAuth>}){
   const room=useRoom();const [avatar,setAvatar]=useState<Avatar>(()=>({...defaultAvatar,...auth.user!.avatar,name:auth.user!.name.slice(0,24)}));const [joinOpen,setJoinOpen]=useState(false);const [joinMode,setJoinMode]=useState<'public'|'join'|'create'>(new URLSearchParams(location.search).has('room')?'join':'public');

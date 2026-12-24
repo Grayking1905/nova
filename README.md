@@ -96,7 +96,7 @@ This is a working local development application, not a deployed service. Workpla
 
 For a shared network deployment, set `HOST=0.0.0.0` on the room server, expose it behind HTTPS/WSS, and set `VITE_ROOM_SERVER` in `apps/desktop/.env.local` before building. Use a reachable HTTPS frontend URL for invitations; localhost invites only work on the same computer. Browser mic/camera require a secure context (HTTPS or localhost).
 
-Configure `VITE_ICE_SERVERS` with a TURN service for reliable calls across NATs and restrictive networks. The default public STUN server alone cannot cover every network. The current small-room peer mesh should be replaced with an SFU for larger groups. Room moderation, account email verification/recovery, and a deployed TURN service remain follow-on production work.
+Configure `VITE_ICE_SERVERS` with a TURN service for reliable calls across NATs and restrictive networks. The default public STUN server alone cannot cover every network. The current small-room peer mesh should be replaced with an SFU for larger groups. Room moderation, and a deployed TURN service remain follow-on production work.
 
 Reference: [SkyOffice](https://github.com/kevinshen56714/SkyOffice) feature set. No reference repository code or design assets were copied.
 
@@ -152,10 +152,31 @@ Passwords must be 15–128 characters and are stored as independently salted scr
 
 Profile photos accept PNG, JPEG, or WebP up to 2 MB. The server validates and decodes images, strips metadata, and stores a normalized 256px WebP. Photo URLs require an authenticated session. No database credentials or session tokens are stored in browser storage.
 
-Apply `20261102020000_user_auth` using `pnpm db:migrate`, then `pnpm db:generate`. Existing workplace data remains intact. Existing guest messages retain their historical guest IDs; new messages and ownership use account IDs. Users sign up for their own accounts; the application does not ship default credentials. Email verification, forgotten-password delivery, OAuth, and account deletion are not implemented. Sign-in and password changes work without an email provider.
+Apply `20261102020000_user_auth` using `pnpm db:migrate`, then `pnpm db:generate`. Existing workplace data remains intact. Existing guest messages retain their historical guest IDs; new messages and ownership use account IDs. Users sign up for their own accounts; the application does not ship default credentials. OAuth and account deletion are not implemented.
 
 ### Cookie-compatible desktop and hosting
 
 The production build is served by the Node server at `http://localhost:3001`; generated browser assets use `/ui-assets/`, separate from protected workplace uploads. Run `pnpm build`, `pnpm server`, then the desktop production command. Electron loads this HTTP origin so accounts use the same cookie flow as the browser. `NOVA_APP_URL` can point Electron to your deployed HTTPS app. The renderer retains sandboxing and context isolation.
 
 Keep `DATABASE_URL` and all real secrets only in the ignored root `.env`. Add `CLIENT_ORIGIN` there as a comma-separated list of the exact frontend origins you use (for example, the development frontend and the production app origin). The default allowlist covers localhost development. For local HTTP, leave `AUTH_COOKIE_SECURE` unset. With `NODE_ENV=production`, cookies always use Secure and the app must be hosted behind HTTPS. Set `AUTH_COOKIE_SECURE=true` when enabling HTTPS outside production. Prefer serving frontend, API, and WebSocket on the same origin; unrelated cross-site frontend/API deployments are not supported by SameSite=Lax cookies. Reverse proxies must preserve Origin and WebSocket upgrade headers. The built Electron app must be launched with the intended public `NOVA_APP_URL`; secrets remain exclusively on the server.
+
+
+### Verification and password recovery
+
+Run `pnpm db:migrate` and `pnpm db:generate`, then restart the Nova server. Existing and new accounts must verify their email before entering a workplace. Existing users can sign in to request their link.
+
+Configure these values in the ignored root `.env`:
+
+- `RESEND_API_KEY` — a Resend key with sending access. Keep it server-side.
+- `AUTH_EMAIL_FROM` — a sender on a verified Resend domain.
+- `AUTH_PUBLIC_URL` — the exact Nova URL recipients can open, including HTTPS for shared deployments. For local testing, use the running browser URL.
+
+The verification link expires after 24 hours and the password reset link after 30 minutes. Requesting another link replaces the previous one. Resetting a password signs out every session on the account. Disable click tracking for these transactional messages so links open Nova directly. The database integration suite uses a captured mail transport and never emails test addresses.
+
+#### Local email without a domain
+
+For low-volume development, use a Gmail account with Google 2-Step Verification and generate a Google App Password for Nova. Set `AUTH_EMAIL_PROVIDER=gmail`, `GMAIL_SMTP_USER` to the Gmail address, `GMAIL_APP_PASSWORD` to the generated App Password, and `AUTH_PUBLIC_URL=http://localhost:3001/` in the ignored root `.env`. Open local links on the machine running Nova. Restart Nova and choose **Send a new link** on the existing account. The Gmail account is the sender and the Nova account is the recipient.
+
+For Resend, leave `AUTH_EMAIL_PROVIDER` empty or set it to `resend`. For a domain-free Resend test, use `Nova <onboarding@resend.dev>` as `AUTH_EMAIL_FROM` and register with the email address on your Resend account.
+
+For feature development without a mail provider, set `NOVA_LOCAL_SKIP_EMAIL_VERIFICATION=true` in the ignored root `.env` and restart Nova. This only applies to non-production servers bound to `127.0.0.1` or `::1`. Sign-in is still required and account verification status is preserved.

@@ -41,7 +41,7 @@ export function createOfficeServer({ store = null, auth = null } = {}) {
     const url = new URL(req.url || '/', 'http://localhost');
     if(url.pathname.startsWith('/auth/'))return auth?auth.handle(req,res,url,json):json(res,503,{error:'Account service unavailable.'});
     if(req.method==='GET'&&await serveFrontend(req,res,url))return;
-    if(auth&&url.pathname!=='/health'){try{const identity=await auth.getSession(req);if(!identity)return json(res,401,{error:'Sign in to continue.'});const member=[...clients.values()].find(c=>c.token===req.headers.authorization?.replace('Bearer ',''));if(member&&member.userId!==identity.user.id)return json(res,403,{error:'This workplace session belongs to another account.'});}catch{return json(res,503,{error:'Account service unavailable.'});}}
+    if(auth&&url.pathname!=='/health'){try{const identity=await auth.getSession(req);if(!identity)return json(res,401,{error:'Sign in to continue.'});if(!auth.canEnterWorkplace(identity.user))return json(res,403,{error:'Verify your email to enter your workplace.'});const member=[...clients.values()].find(c=>c.token===req.headers.authorization?.replace('Bearer ',''));if(member&&member.userId!==identity.user.id)return json(res,403,{error:'This workplace session belongs to another account.'});}catch{return json(res,503,{error:'Account service unavailable.'});}}
     if(url.pathname==='/library'||url.pathname.startsWith('/library/'))return handleLibrary(req,res,url);
     if (url.pathname === '/health') return json(res, 200, { status: 'ok', rooms: rooms.size, participants: clients.size });
     if (url.pathname === '/rooms') {try {const listing=store?await store.list():[...rooms.values()].filter(r=>!r.private);return json(res,200,listing.map(r=>({id:r.id,name:r.name,count:rooms.get(r.id)?.players.size||0})));}catch{return json(res,503,{error:'Database unavailable.'});}}
@@ -237,8 +237,12 @@ export function createOfficeServer({ store = null, auth = null } = {}) {
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   try {
-    const database=await connectDatabase();const store=workspaceStore(database);const service=createOfficeServer({store,auth:createAuth(database)});await service.ready;
-    const port=Number(process.env.PORT||3001);service.server.listen(port,process.env.HOST||'127.0.0.1',()=>console.log(`Nova room server listening on http://localhost:${port} (PostgreSQL connected)`));
+    const bindHost = process.env.HOST || '127.0.0.1';
+    const localPreview = process.env.NODE_ENV !== 'production'
+      && process.env.NOVA_LOCAL_SKIP_EMAIL_VERIFICATION === 'true'
+      && ['127.0.0.1', '::1'].includes(bindHost);
+    const database=await connectDatabase();const store=workspaceStore(database);const service=createOfficeServer({store,auth:createAuth(database, { localPreview })});await service.ready;
+    const port=Number(process.env.PORT||3001);service.server.listen(port,bindHost,()=>console.log(`Nova room server listening on http://localhost:${port} (PostgreSQL connected${localPreview ? ', local email verification optional' : ''})`));
     for(const signal of ['SIGINT','SIGTERM'])process.once(signal,()=>{void service.close().then(()=>process.exit(0));});
   } catch { console.error('Nova could not start. Check DATABASE_URL in the root .env and run pnpm db:migrate.');process.exitCode=1; }
 }

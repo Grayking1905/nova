@@ -1,10 +1,11 @@
 import { createHash, randomBytes, scrypt, timingSafeEqual } from 'node:crypto';
 import { promisify } from 'node:util';
 import sharp from 'sharp';
+import { accountMailer } from './email.mjs';
 import { avatarProfile } from './identity.mjs';
 
 const derive=promisify(scrypt),COOKIE='nova_session';
-const publicFields={id:true,email:true,username:true,name:true,dateOfBirth:true,bio:true,jobTitle:true,company:true,avatar:true,photoUpdatedAt:true,createdAt:true};
+const publicFields={id:true,email:true,emailVerifiedAt:true,username:true,name:true,dateOfBirth:true,bio:true,jobTitle:true,company:true,avatar:true,photoUpdatedAt:true,createdAt:true};
 const hash=token=>createHash('sha256').update(token).digest('hex');
 const fail=(status,message)=>Object.assign(new Error(message),{status});
 const text=(value,max)=>typeof value==='string'?value.trim().slice(0,max):'';
@@ -22,25 +23,107 @@ export async function passwordHash(value){const salt=randomBytes(16).toString('h
 export async function passwordMatches(value,encoded){if(typeof value!=='string'||value.length>128)return false;const [algorithm,salt,key]=String(encoded).split('$');if(algorithm!=='scrypt'||!/^[a-f0-9]{32}$/.test(salt)||!/^[a-f0-9]{128}$/.test(key))return false;return timingSafeEqual(await passwordKey(value,salt),Buffer.from(key,'hex'));}
 async function read(req,limit=16384){let size=0;const chunks=[];for await(const chunk of req){size+=chunk.length;if(size>limit)throw fail(413,'This upload is too large. Profile photos can be up to 2 MB.');chunks.push(chunk);}return Buffer.concat(chunks);}
 async function inputJSON(req){try{const input=JSON.parse((await read(req)).toString());if(!input||Array.isArray(input)||typeof input!=='object')throw new Error();return input;}catch(error){if(error.status)throw error;throw fail(400,'Send valid account details.');}}
-const publicUser=user=>({...user,dateOfBirth:user.dateOfBirth?.toISOString().slice(0,10)||'',createdAt:user.createdAt.toISOString(),photoUrl:user.photoUpdatedAt?`/auth/photos/${user.id}?v=${user.photoUpdatedAt.getTime()}`:null,photoUpdatedAt:undefined,avatar:avatarProfile({...user.avatar,name:user.name})});
+const serializeUser=user=>({...user,dateOfBirth:user.dateOfBirth?.toISOString().slice(0,10)||'',createdAt:user.createdAt.toISOString(),photoUrl:user.photoUpdatedAt?`/auth/photos/${user.id}?v=${user.photoUpdatedAt.getTime()}`:null,photoUpdatedAt:undefined,avatar:avatarProfile({...user.avatar,name:user.name})});
 
-export function createAuth(db){
+export function createAuth(db, { sendEmail = accountMailer(), localPreview = false } = {}) {
+  const emailVerificationRequired = !localPreview;
+  const publicUser = user => ({ ...serializeUser(user), emailVerificationRequired });
+  const canEnterWorkplace = user => !emailVerificationRequired || Boolean(user.emailVerifiedAt);
   const attempts=new Map();
-  const service={onUserChanged:()=>{},onSessionsRevoked:()=>{}};
+  const service={canEnterWorkplace,onUserChanged:()=>{},onSessionsRevoked:()=>{}};
   function limit(key,max=25){const now=Date.now();for(const [id,item] of attempts)if(item.until<=now)attempts.delete(id);if(attempts.size>=3000&&!attempts.has(key))throw fail(429,'Please try again shortly.');let item=attempts.get(key);if(!item){item={count:0,until:now+900000};attempts.set(key,item);}if(++item.count>max)throw fail(429,'Too many attempts. Please try again in 15 minutes.');}
   async function getSession(req){const token=sessionToken(req);if(!/^[a-f0-9]{64}$/.test(token))return null;const session=await db.authSession.findUnique({where:{tokenHash:hash(token)},include:{user:{select:publicFields}}});return session&&session.expiresAt>Date.now()?{tokenHash:session.tokenHash,expiresAt:+session.expiresAt,user:publicUser(session.user)}:null;}
   async function newSession(userId,res,remember){const token=randomBytes(32).toString('hex');await db.$transaction([db.authSession.deleteMany({where:{expiresAt:{lt:new Date()}}}),db.authSession.create({data:{tokenHash:hash(token),userId,expiresAt:new Date(Date.now()+(remember?30*86400000:8*3600000))}})]);cookie(res,token,remember);}
   service.getSession=getSession;
   service.cors=(req,res)=>{const origin=req.headers.origin;if(origin&&!origins().has(origin))return false;if(origin){res.setHeader('Access-Control-Allow-Origin',origin);res.setHeader('Access-Control-Allow-Credentials','true');res.setHeader('Vary','Origin');}res.setHeader('Access-Control-Allow-Headers','Content-Type, Authorization, X-Nova-Request, X-File-Name, X-Folder-Id, X-Shelf-Id');res.setHeader('Access-Control-Allow-Methods','GET, POST, PATCH, DELETE, OPTIONS');return true;};
-  service.authorizeSocket=async req=>{if(!req.headers.origin||!origins().has(req.headers.origin))return null;return getSession(req);};
+  service.authorizeSocket=async req=>{if(!req.headers.origin||!origins().has(req.headers.origin))return null;const session=await getSession(req);return session&&canEnterWorkplace(session.user)?session:null;};
   service.joined=(userId,workspaceId,owner)=>db.workspaceMember.upsert({where:{workspaceId_userId:{workspaceId,userId}},create:{workspaceId,userId,role:owner?'owner':'member'},update:{}});
   service.saveAvatar=async(userId,value)=>{const avatar=avatarProfile(value),current=await db.user.findUnique({where:{id:userId},select:{name:true}});const name=avatar.name===current.name.slice(0,24)?current.name:avatar.name;const user=await db.user.update({where:{id:userId},data:{avatar,name},select:publicFields});const result=publicUser(user);service.onUserChanged(result);return result;};
+  function requireMailer() {
+    if (!sendEmail) throw fail(503, 'Email delivery is not configured. Ask your Nova administrator to check the sender and public URL.');
+  }
+
+  async function deliverAction(user, purpose) {
+    requireMailer();
+    const token = randomBytes(32).toString('hex');
+    const tokenHash = hash(token);
+    const expiresAt = new Date(Date.now() + (purpose === 'verify' ? 86400000 : 1800000));
+    await db.emailAction.upsert({
+      where: { userId_purpose: { userId: user.id, purpose } },
+      create: { userId: user.id, purpose, tokenHash, expiresAt },
+      update: { tokenHash, expiresAt },
+    });
+    try {
+      await sendEmail({ to: user.email, purpose, token });
+    } catch (error) {
+      await db.emailAction.deleteMany({ where: { tokenHash } });
+      const issues = new Map([
+        ['gmail_auth', 'Gmail rejected the sender credentials. Ask your Nova administrator to check the Gmail address and Google App Password.'],
+        ['gmail_delivery', 'Nova could not deliver this email through Gmail. Ask your Nova administrator to check SMTP connectivity and sending limits.'],
+        ['invalid_key', 'Resend rejected the email credentials. Ask your Nova administrator to check the API key.'],
+        ['test_recipient', 'This Nova preview can only send email to the address on the Resend account. Sign up with that address or ask your administrator to configure a verified sender.'],
+        ['unverified_domain', 'The Nova sender domain is not verified in Resend. Ask your administrator to verify it and update the sender.'],
+        ['sender_forbidden', 'Resend did not authorize this sender. Ask your Nova administrator to check the sender and key permissions.'],
+        ['provider_limit', 'The email provider has reached a sending limit. Try again later.'],
+      ]);
+      const reason = issues.has(error?.mailReason) ? error.mailReason : 'provider_error';
+      console.warn(`Nova account email delivery failed (${reason}).`);
+      throw fail(503, issues.get(reason) || 'Email delivery failed temporarily. Try again in a moment.');
+    }
+  }
+
+  const invalidLink = () => fail(400, 'This link has expired or already been used. Request a new one.');
+  async function redeemAction(input, purpose) {
+    if (typeof input.token !== 'string' || !/^[a-f0-9]{64}$/.test(input.token)) throw invalidLink();
+    const tokenHash = hash(input.token);
+    const action = await db.emailAction.findUnique({ where: { tokenHash } });
+    if (!action || action.purpose !== purpose || action.expiresAt <= new Date()) throw invalidLink();
+    const data = purpose === 'verify'
+      ? { emailVerifiedAt: new Date() }
+      : { passwordHash: await passwordHash(input.password) };
+    await db.$transaction(async tx => {
+      await tx.user.update({ where: { id: action.userId }, data });
+      const consumed = await tx.emailAction.deleteMany({
+        where: { tokenHash, purpose, expiresAt: { gt: new Date() } },
+      });
+      if (!consumed.count) throw invalidLink();
+      if (purpose === 'reset') await tx.authSession.deleteMany({ where: { userId: action.userId } });
+    });
+    if (purpose === 'reset') service.onSessionsRevoked(action.userId);
+  }
+
   service.handle=async(req,res,url,json)=>{
     try{
       res.setHeader('Cache-Control','no-store');
       const route=url.pathname;
       if(req.method!=='GET'&&req.headers['x-nova-request']!=='1')throw fail(403,'This request could not be verified. Refresh and try again.');
       if(req.method==='POST'&&['/auth/register','/auth/login','/auth/password'].includes(route))limit(`ip:${req.socket.remoteAddress}`);
+      if (req.method === 'POST' && ['/auth/verify-email', '/auth/reset-password', '/auth/forgot-password', '/auth/resend-verification'].includes(route)) {
+        limit(`email-action:${req.socket.remoteAddress}`, 30);
+        if (route === '/auth/verify-email' || route === '/auth/reset-password') {
+          const purpose = route === '/auth/verify-email' ? 'verify' : 'reset';
+          await redeemAction(await inputJSON(req), purpose);
+          return json(res, 200, { ok: true });
+        }
+        requireMailer();
+        if (route === '/auth/resend-verification') {
+          const session = await getSession(req);
+          if (!session) throw fail(401, 'Sign in to send a new verification email.');
+          if (!session.user.emailVerifiedAt) {
+            limit(`verify:${session.user.id}`, 4);
+            await deliverAction(session.user, 'verify');
+          }
+          return json(res, 200, { ok: true });
+        }
+
+        const address = email((await inputJSON(req)).email);
+        if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(address)) throw fail(400, 'Enter a valid email address.');
+        limit(`reset:${address}`, 4);
+        const user = await db.user.findUnique({ where: { email: address }, select: { id: true, email: true } });
+        // Deliver independently so the response does not reveal account existence or mail timing.
+        if (user) void deliverAction(user, 'reset').catch(() => {});
+        return json(res, 202, { ok: true });
+      }
       if(req.method==='POST'&&['/auth/register','/auth/login'].includes(route)){
         if(!req.headers['content-type']?.startsWith('application/json'))throw fail(415,'Send account details as JSON.');
         const input=await inputJSON(req),address=email(input.email);if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(address))throw fail(400,'Enter a valid email address.');
@@ -55,7 +138,18 @@ export function createAuth(db){
           if(!found||!valid)throw fail(401,'Email or password is incorrect.');
           const {passwordHash:unused,...profile}=found;void unused;user=profile;
         }
-        await newSession(user.id,res,input.remember===true);return json(res,route==='/auth/register'?201:200,{user:publicUser(user)});
+        await newSession(user.id, res, input.remember === true);
+        let verificationSent, verificationError;
+        if (route === '/auth/register' && emailVerificationRequired) {
+          try {
+            await deliverAction(user, 'verify');
+            verificationSent = true;
+          } catch (error) {
+            verificationSent = false;
+            verificationError = error.status === 503 ? error.message : 'Verification email could not be sent. Try sending a new link below.';
+          }
+        }
+        return json(res, route === '/auth/register' ? 201 : 200, { user: publicUser(user), verificationSent, verificationError });
       }
       const session=await getSession(req);if(!session)throw fail(401,'Sign in to continue.');
       if(route==='/auth/me'&&req.method==='GET')return json(res,200,{user:session.user});
@@ -74,12 +168,13 @@ export function createAuth(db){
       }
       if(route.startsWith('/auth/photos/')&&req.method==='GET'){
         const id=route.split('/').pop();if(!/^[a-f0-9-]{36}$/.test(id))throw fail(404,'Photo not found.');
+        if (!canEnterWorkplace(session.user) && id !== session.user.id) throw fail(403, 'Verify your email to view teammate photos.');
         const photo=await db.user.findUnique({where:{id},select:{photoData:true}});if(!photo?.photoData)throw fail(404,'Photo not found.');res.writeHead(200,{'Content-Type':'image/webp','Content-Length':photo.photoData.length,'Cache-Control':'private, max-age=300','X-Content-Type-Options':'nosniff'});res.end(Buffer.from(photo.photoData));return;
       }
       if(route==='/auth/password'&&req.method==='POST'){
         const input=await inputJSON(req),user=await db.user.findUnique({where:{id:session.user.id},select:{passwordHash:true}});
         if(!await passwordMatches(input.currentPassword,user.passwordHash))throw fail(401,'Your current password is incorrect.');
-        const encoded=await passwordHash(input.newPassword);await db.$transaction([db.user.update({where:{id:session.user.id},data:{passwordHash:encoded}}),db.authSession.deleteMany({where:{userId:session.user.id}})]);cookie(res,'');service.onSessionsRevoked(session.user.id);return json(res,200,{ok:true});
+        const encoded=await passwordHash(input.newPassword);await db.$transaction([db.user.update({where:{id:session.user.id},data:{passwordHash:encoded}}),db.authSession.deleteMany({where:{userId:session.user.id}}),db.emailAction.deleteMany({where:{userId:session.user.id,purpose:'reset'}})]);cookie(res,'');service.onSessionsRevoked(session.user.id);return json(res,200,{ok:true});
       }
       throw fail(404,'Account action not found.');
     }catch(error){if(!res.headersSent)json(res,error.code==='P2002'?409:error.status||500,{error:error.code==='P2002'?'These account details cannot be used. Try signing in or choose a different handle.':error.status?error.message:'Account service is unavailable. Please try again.'});}

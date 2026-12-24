@@ -65,6 +65,7 @@ model User {
   username       String   @unique
   name           String
   passwordHash   String
+  emailVerifiedAt DateTime?
   dateOfBirth    DateTime? @db.Date
   bio            String   @default("")
   jobTitle       String   @default("")
@@ -75,6 +76,7 @@ model User {
   createdAt      DateTime @default(now())
   updatedAt      DateTime @updatedAt
   sessions       AuthSession[]
+  emailActions   EmailAction[]
   memberships    WorkspaceMember[]
 }
 
@@ -99,4 +101,16 @@ model WorkspaceMember {
 
   @@id([workspaceId, userId])
   @@index([userId])
+}
+
+
+model EmailAction {
+  userId    String
+  purpose   String
+  tokenHash String   @unique
+  expiresAt DateTime
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@id([userId, purpose])
+  @@index([expiresAt])
 }
