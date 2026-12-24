@@ -1,9 +1,110 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { createAvatarMotion, advanceAvatarMotion } from './AvatarMotion.ts';
+import { createAvatarMotion, advanceAvatarMotion, walkSpeed } from './AvatarMotion.ts';
+import { armPose, bodyPose, stepAt, strideLength, legPose, upperArm, forearm, legLength } from './AvatarStride.ts';
+import { characterPresets, hairstyles, outfits, accessories } from '../avatarOptions.ts';
 
 const input={x:0,y:0,moving:false,direction:'down',seated:false};
 function walk(fps){const state=createAvatarMotion('walker');advanceAvatarMotion(state,input,0);for(let frame=1;frame<=fps;frame++)advanceAvatarMotion(state,{...input,moving:true,x:340*frame/fps},frame*1000/fps);return state;}
+
+test('all six named looks use supported wardrobe choices',()=>{
+  assert.equal(new Set(characterPresets.map(a=>a.label)).size,6);
+  for(const a of characterPresets){
+    assert.ok(hairstyles.includes(a.style)&&outfits.includes(a.outfit)&&accessories.includes(a.accessory));
+  }
+});
+
+test('a reversal passes through profile with a leading gaze and trailing hips',()=>{
+  const state=createAvatarMotion('turn');
+  advanceAvatarMotion(state,input,0);
+  let profile=false,previous=0;
+  for(let i=1;i<=60;i++){
+    const p=advanceAvatarMotion(state,{...input,direction:'up'},i*1000/60);
+    assert.ok(p.yaw>=previous && p.yaw-previous<.24);
+    assert.ok(p.headAngle>=p.yaw-1e-6 && p.hipAngle<=p.yaw+1e-6);
+    if(Math.abs(p.facing)>.98)profile=true;
+    if(!profile)assert.equal(p.back,0);
+    previous=p.yaw;
+  }
+  assert.ok(profile);
+  assert.equal(state.pose.back,1);
+  assert.ok(Math.abs(previous-Math.PI)<1e-5);
+});
+
+function checkSegment(a,b,length){
+  const distance=Math.hypot(a.x-b.x,a.y-b.y,a.z-b.z);
+  assert.ok(Math.abs(distance-length)<1e-6);
+}
+for(const {label} of characterPresets){
+  test(label+' keeps joint lengths and head travel bounded through a workplace circuit',()=>{
+    const state=createAvatarMotion(label);
+    let x=0,y=0,t=0,lastHead;
+    advanceAvatarMotion(state,input,0);
+    for(const [direction,dx,dy] of [['right',1,0],['up',0,-1],['left',-1,0],['down',0,1],['up',0,-1]]){
+      const heights=[];
+      for(let frame=0;frame<60;frame++){
+        x+=dx*walkSpeed/60;y+=dy*walkSpeed/60;t+=1000/60;
+        const p=advanceAvatarMotion(state,{...input,x,y,direction,moving:true},t);
+        const b=bodyPose(p);
+        const head=b.hipY+b.headY;
+        if(lastHead!==undefined)assert.ok(Math.abs(head-lastHead)<2.4);
+        if(frame>=30)heights.push(head);
+        lastHead=head;
+        for(const side of [-1,1]){
+          const {hip,knee,ankle}=legPose(p,b,side).joints;
+          const {shoulder,elbow,palm}=armPose(p,b,side).joints;
+          checkSegment(hip,knee,legLength);checkSegment(knee,ankle,legLength);
+          checkSegment(shoulder,elbow,upperArm);checkSegment(elbow,palm,forearm);
+        }
+      }
+      assert.ok(Math.max(...heights)-Math.min(...heights)>4);
+    }
+  });
+}
+
+test('a planted shoe stays fixed on the floor and the opposite knee lifts',()=>{
+  const tau=2*Math.PI;
+  const start=stepAt(0,1);
+  for(let i=1;i<=20;i++){
+    const t=i/100;
+    const planted=stepAt(tau*t,1);
+    assert.equal(planted.lift,0);
+    assert.ok(Math.abs(planted.reach+t*strideLength-start.reach)<1e-8);
+    assert.ok(stepAt(tau*t,-1).lift>0);
+  }
+  for(const t of [0,.25,.5,.75,1]){
+    const before=stepAt((t-1e-6)*tau,1),after=stepAt((t+1e-6)*tau,1);
+    assert.ok(Math.abs(before.reach-after.reach)<.001);
+    assert.ok(Math.abs(before.lift-after.lift)<.001);
+  }
+});
+
+test('the wrist trails the elbow and swings opposite the same-side foot',()=>{
+  const p={...createAvatarMotion('stride').pose,walk:1,facing:1,yaw:Math.PI/2,phase:0};
+  const start=armPose(p,bodyPose(p),1);
+  assert.ok(stepAt(0,1).reach>0 && start.x<start.sx);
+  p.phase=1.56;
+  const rising=armPose(p,bodyPose(p),1);
+  p.phase=Math.PI;
+  const finish=armPose(p,bodyPose(p),1);
+  assert.ok(finish.x>finish.sx && stepAt(p.phase,1).reach<0);
+  assert.ok((rising.ex-start.ex)/(finish.ex-start.ex)>(rising.x-start.x)/(finish.x-start.x));
+});
+
+test('a wave keeps the resting wrist calm and reduced motion prevents jumping',()=>{
+  const p={...createAvatarMotion('wave').pose,wave:1};
+  const pose=bodyPose(p),left=armPose(p,pose,-1),right=armPose(p,pose,1);
+  p.gestureTime=200;
+  assert.deepEqual(armPose(p,pose,-1),left);
+  assert.notEqual(armPose(p,pose,1).wrist,right.wrist);
+  p.celebrate=1;
+  assert.ok(bodyPose(p).jump>0);
+  p.seat=1;
+  assert.equal(bodyPose(p).jump,0);
+  const calm=advanceAvatarMotion(createAvatarMotion('calm'),{...input,reaction:'🎉',reactionAge:200},200,true);
+  assert.equal(calm.celebrate,1);
+  assert.equal(bodyPose(calm).jump,0);
+});
 
 test('footsteps follow traveled distance at different frame rates',()=>{
   const a=walk(60),b=walk(30);assert.ok(Math.abs(a.pose.phase-b.pose.phase)<1e-8);assert.ok(a.pose.walk>.99);assert.ok(b.pose.walk>.99);

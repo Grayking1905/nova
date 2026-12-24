@@ -14,6 +14,13 @@ test('all nine room entrances are reachable through furniture and walls',()=>{
     for(const point of path){for(let step=1;step<=10;step++){const t=step/10;assert.ok(canStand(previous.x+(point.x-previous.x)*t,previous.y+(point.y-previous.y)*t),`${start.name} → ${end.name} crosses a wall`);}previous=point;}
   }
 });
+test('walking along an open corridor starts toward the click without a grid detour',()=>{
+  const start={x:1800,y:1710};
+  for(const x of [1570,2010]){
+    const goal={x,y:1710};
+    assert.deepEqual(findPath(start,goal),[goal]);
+  }
+});
 test('every interactive component and all 72 seats are reachable',()=>{
   assert.equal(zones.length,9);
   assert.ok(canStand(SPAWN.x,SPAWN.y));
