@@ -14,6 +14,23 @@ test('all six named looks use supported wardrobe choices',()=>{
   }
 });
 
+test('sofa settling and switch contact ease out and respect reduced motion',()=>{
+  const state=createAvatarMotion('visitor');
+  const input={x:0,y:0,direction:'down',seated:true,sofa:true,moving:false};
+  for(let t=0;t<=800;t+=16)advanceAvatarMotion(state,input,t);
+  assert.ok(state.pose.sofa>.99);
+  const standing={...input,seated:false,direction:'right'};
+  for(let t=0;t<=900;t+=15){
+    const pose=advanceAvatarMotion(state,{...standing,actionAge:t},816+t);
+    if(t===330)assert.ok(armPose(pose,bodyPose(pose),1).x>25);
+  }
+  assert.equal(state.pose.reach,0);
+  assert.ok(state.pose.sofa<.01);
+  for(let i=1;i<=24;i++)advanceAvatarMotion(state,{...standing,direction:'left',actionAge:i*15},1716+i*15);
+  assert.ok(armPose(state.pose,bodyPose(state.pose),-1).x< -25);
+  assert.equal(advanceAvatarMotion(state,{...standing,actionAge:330},2100,true).reach,0);
+});
+
 test('a reversal passes through profile with a leading gaze and trailing hips',()=>{
   const state=createAvatarMotion('turn');
   advanceAvatarMotion(state,input,0);

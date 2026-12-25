@@ -154,3 +154,23 @@ test('shared agenda and room notes validate entries, synchronize late joins, and
   const room=service.rooms.get('nova-campus');room.notes=Array.from({length:100},(_,i)=>({...note,id:String(i)}));
   await new Promise(resolve=>setTimeout(resolve,520));a.send({type:'note-create',text:'Latest decision',zoneId:'meeting'});const bounded=(await b.wait('notes')).notes;assert.equal(bounded.length,100);assert.equal(bounded.at(-1).zoneId,'meeting');assert.equal(bounded.at(-1).text,'Latest decision');
 });
+
+test('coworkers can share a sofa, stand up and release their places',async t=>{
+  const {address}=await setup(t);
+  const a=await client(address);await a.wait('welcome');
+  const b=await client(address);await b.wait('welcome');await a.wait('player');
+  const sofa=fixtures.find(f=>f.id==='lounge-sofa');
+  const move={type:'move',...interactionPoint(sofa)};
+  const sit={type:'interact',fixtureId:sofa.id};
+  a.send(move);await b.wait('player');a.send(sit);
+  const first=(await b.wait('player')).player;await a.wait('player');
+  b.send(move);await a.wait('player');b.send(sit);
+  const second=(await a.wait('player')).player;await b.wait('player');
+  assert.equal(first.seatId,sofa.id);
+  assert.equal(second.seatId,sofa.id);
+  assert.ok(Math.abs(first.x-second.x)>65);
+  await new Promise(resolve=>setTimeout(resolve,280));
+  a.send(sit);assert.equal((await b.wait('player')).player.seatId,null);
+  b.send({...move,moving:true});await a.wait('player');
+  assert.equal((await a.wait('player')).player.seated,false);
+});

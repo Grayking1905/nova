@@ -8,7 +8,7 @@ import { randomUUID, randomBytes, scryptSync, timingSafeEqual } from 'node:crypt
 import { persistentFields, connectDatabase, workspaceStore } from './database.mjs';
 import { pathToFileURL } from 'node:url';
 import { WebSocketServer, WebSocket } from 'ws';
-import { WORLD, SPAWN, fixtures, fixtureDistance, canStand, zones } from '../../apps/desktop/src/world/map.ts';
+import { WORLD, SPAWN, fixtures, fixtureDistance, availableSeat, zones } from '../../apps/desktop/src/world/map.ts';
 
 const MAX_FILE = 20 * 1024 * 1024;
 const clean = (value, max = 40) => typeof value === 'string' ? value.trim().slice(0, max) : '';
@@ -125,6 +125,7 @@ export function createOfficeServer({ store = null, auth = null } = {}) {
         if(store&&fields){dirtyRoom=room;previous=Object.fromEntries(fields.map(field=>[field,structuredClone(room[field])]));}
         switch (message.type) {
           case 'move': {
+            if(p.seated&&!message.moving)return;
             if (!Number.isFinite(message.x) || !Number.isFinite(message.y)) return;
             p.x = Math.max(40, Math.min(WORLD.width-40, message.x)); p.y = Math.max(40, Math.min(WORLD.height-40, message.y));
             p.direction = ['up', 'down', 'left', 'right'].includes(message.direction) ? message.direction : p.direction;
@@ -135,12 +136,11 @@ export function createOfficeServer({ store = null, auth = null } = {}) {
             const fixture=fixtures.find(f=>f.id===message.fixtureId);
             if(!fixture?.label||fixtureDistance(fixture,p.x,p.y)>150)return send(socket,{type:'error',message:'Walk closer to interact with that component.'});
             if(now-(client.lastInteraction||0)<250)return;
-            if(fixture.type==='chair') {
-              if([...room.players.values()].some(other=>other.id!==id&&other.seatId===fixture.id))return send(socket,{type:'error',message:'That seat is occupied. Choose another chair.'});
-              const x=fixture.x+fixture.w/2,y=fixture.y+fixture.h-8;
-              if(!canStand(x,y))return;
+            if(fixture.type==='chair'||fixture.type==='sofa') {
+              const seat=availableSeat(fixture,p,[...room.players.values()]);
+              if(!seat)return send(socket,{type:'error',message:'That seat is occupied. Choose another seat.'});
               p.seated=p.seatId!==fixture.id;p.seatId=p.seated?fixture.id:null;p.moving=false;
-              if(p.seated){p.x=x;p.y=y;p.direction='down';}
+              if(p.seated){p.x=seat.x;p.y=seat.y;p.direction='down';}
               broadcast(room,{type:'player',player:p});
             }
             if(fixture.type==='lamp'){room.fixtureStates[fixture.id]=room.fixtureStates[fixture.id]===false;broadcast(room,{type:'fixture-state',fixtureId:fixture.id,on:room.fixtureStates[fixture.id]});}

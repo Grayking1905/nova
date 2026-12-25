@@ -26,6 +26,7 @@
   --dock: 88px;
   min-height: 0;
   color: var(--ink);
+  background: radial-gradient(ellipse at 5% 0%, #6300d7 0%, transparent 46%), radial-gradient(ellipse at 95% 100%, #460097, transparent 50%), var(--plum);
 }
 :root[data-theme=dusk] .workplace {
   --surface: #351a58;
@@ -43,7 +44,7 @@
 .workplace input::placeholder { color: var(--muted) }
 .workplace button:focus-visible { outline: 3px solid #a982ff; outline-offset: 1px }
 .workplace .app-header, .workplace .activity-rail, .workplace .meeting-controls {
-  background: var(--plum);
+  background: transparent;
   color: var(--cream);
   border: 0;
 }
@@ -64,6 +65,7 @@
   white-space: nowrap; text-overflow: ellipsis; overflow: hidden;
 }
 .workplace .workspace-heading strong { font: 780 16px/1.2 var(--display); letter-spacing: -.03em }
+.workplace .workspace-heading > span { white-space: nowrap }
 .workplace .workspace-heading > span, .workplace .presence-button { color: #dac9f3; font-size: 12px; gap: 6px }
 .workplace .presence-dot { background: #1fb688 }
 .workplace .presence-dot.focus { background: #a978ff }
@@ -82,7 +84,12 @@
   font: 750 14px var(--display); padding: 0 17px; height: 39px; flex: none;
   background: var(--gold); color: var(--plum); border: 0; box-shadow: 0 3px #c47821;
 }
-.workplace .invite-button { margin-right: 5px }
+.workplace .invite-button { margin-right: 5px; border-radius: 32px }
+.workplace .header-actions .icon-btn { border-radius: 50%; background: #ffffff0f }
+.workplace .team-stack:hover > span { transform: translateY(-3px) }
+.team-stack > span { transition: transform .2s ease-out }
+.team-stack > span:nth-child(2) { transition-delay: .05s }
+.team-stack > span:nth-child(3) { transition-delay: .1s }
 .team-stack { display: flex; align-items: center; border: 0; background: none; padding: 5px 12px 5px 10px; font-size: 13px }
 .team-stack > span {
   width: 33px; height: 33px; border: 2px solid var(--plum); border-radius: 50%;
@@ -107,7 +114,12 @@
 .workplace .activity-rail > button:nth-of-type(3n+1) svg { color: var(--gold) }
 .workplace .activity-rail > button:nth-of-type(3n+2) svg { color: var(--pink) }
 .workplace .activity-rail > button:nth-of-type(3n+3) svg { color: var(--mint) }
-.workplace .activity-rail > button:hover { background: var(--key); color: white }
+.workplace .activity-rail > button:hover { background: #ffffff20; color: white }
+.workplace .activity-rail svg, .workplace .meeting-control svg { transition: transform .22s cubic-bezier(.18,.9,.3,1.6) }
+.workplace .activity-rail > button:hover svg, .workplace .meeting-control:hover svg { transform: translateY(-1px) rotate(-9deg) scale(1.12) }
+.workplace .activity-rail > button.active[data-panel="spaces"] { background: var(--gold); box-shadow: 0 3px #d18321 }
+.workplace .activity-rail > button.active[data-panel="people"] { background: var(--mint); box-shadow: 0 3px #2b9c82 }
+.workplace .activity-rail > button.active[data-panel="agenda"] { background: #cdbaff; box-shadow: 0 3px #956ce2 }
 .workplace .activity-rail > button.active { background: var(--pink); color: var(--plum); box-shadow: 0 3px #b54dc6 }
 .workplace .activity-rail > button.active svg { color: var(--plum); stroke-width: 2.4 }
 .workplace .rail-divider { flex: none; margin: 5px 0; width: 37px }
@@ -128,20 +140,34 @@
 }
 .workplace .room-pin {
   display: flex; gap: 9px; align-items: center; position: absolute; top: 14px; left: 14px;
-  padding: 11px 14px; max-width: calc(100% - 205px); font: 810 16px var(--display); letter-spacing: -.025em;
+  padding: 5px 14px 5px 6px; border-radius: 40px; max-width: calc(100% - 205px); font: 810 16px var(--display); letter-spacing: -.025em;
 }
-.room-pin svg:first-child { color: var(--violet) }
+.room-pin i {
+  display: grid; place-items: center; width: 34px; height: 34px; flex: none;
+  border-radius: 50%; background: var(--room-tint, var(--pink)); color: var(--plum);
+}
+.workplace .room-pin:hover i { background: var(--cream) }
 .workplace .room-pin:hover { background: var(--gold) }
 .workplace .campus-map-heading, .workplace .room-activities > span, .workplace .zoom-controls > span { color: var(--plum); font-size: 9px; font-weight: 800 }
-.workplace .campus-map-heading > span:last-child { color: #685a7a; font-size: 9px }
+.workplace .campus-map-heading {
+  width: 100%; border: 0; background: transparent; letter-spacing: -.02em;
+  font: 780 13px var(--display); padding: 9px 11px;
+}
+.workplace .campus-map-heading:hover { background: #ffe0f5 }
+.workplace .campus-map-heading svg:last-child { margin-left: auto; transition: transform .2s }
+.workplace .campus-map-heading[aria-expanded=true] svg:last-child { transform: rotate(180deg) }
+.workplace .campus-map-surface { margin-top: 0 }
+.workplace .map-preview { padding: 5px 9px 9px; text-align: center; font-size: 12px }
+.workplace .map-preview span { display: block; color: #67507e; margin-top: 2px }
+.workplace .campus-map-surface > button:hover { border: 2px solid var(--violet); background: #ffabf155 }
 .workplace .campus-map-heading svg { color: var(--violet) }
 .workplace .campus-map-surface > button.current { border: 2px solid var(--violet) }
 .workplace .campus-map-surface > i.me { background: var(--violet) }
 .workplace .room-activities { bottom: 14px; padding: 5px 8px }
 .workplace :is(.room-activities,.zoom-controls) > button { color: var(--plum); width: 30px; height: 30px }
 .workplace :is(.room-activities,.zoom-controls) > button:hover { background: #e8dbff; color: var(--violet); border-color: transparent }
-.workplace .interaction-prompt { bottom: 73px; background: var(--gold); font-size: 13px; max-width: 95%; white-space: normal }
-.workplace .interaction-prompt kbd { background: var(--plum); border: 0; color: var(--cream) }
+.workplace .interaction-prompt { bottom: 73px; border-radius: 30px; background: var(--gold); font-size: 13px; max-width: 95%; white-space: normal }
+.workplace .interaction-prompt kbd { border-radius: 50%; padding: 4px 7px; background: var(--plum); border: 0; color: var(--cream) }
 .workplace .interaction-prompt:hover { background: var(--pink) }
 .workplace :is(.follow-chip,.focus-chip) { top: 68px; background: var(--pink); font-size: 11px; max-width: 56% }
 .workplace .follow-chip + .focus-chip { top: 113px }
@@ -153,21 +179,32 @@
   width: clamp(318px, 25vw, 390px); margin-left: 14px; border-radius: 23px; border: 0;
   color: var(--ink); overflow: hidden; background: var(--surface);
 }
-.panel-title { display: flex; align-items: center; gap: 10px; padding: 18px 17px 16px; animation: office-in .22s ease-out }
-.panel-title > span, .panel-title button {
-  width: 36px; height: 36px; display: grid; place-items: center; border-radius: 12px; border: 0;
-  background: var(--pink); color: var(--plum); transform: rotate(-6deg);
+.panel-title {
+  --band: var(--pink);
+  display: flex; align-items: center; gap: 9px; flex: none; position: relative;
+  padding: 17px; margin-bottom: 14px; color: var(--plum); background: var(--band);
+  overflow: hidden; isolation: isolate; animation: office-in .22s ease-out;
 }
-.panel-title.people > span { background: var(--mint) }
-.panel-title.spaces > span { background: var(--gold) }
-.panel-title.agenda > span { background: #cab4ff }
-.panel-title h2, .chat-welcome h3 { margin: 0; font: 880 26px/1.12 var(--display); letter-spacing: -.055em }
-.panel-title b { font-size: 12px; background: var(--lilac); padding: 3px 8px; border-radius: 20px; color: var(--lilac-ink) }
-.panel-title button { margin-left: auto; background: transparent; color: var(--muted); transform: none; border: 1px solid var(--line) }
-.panel-title button:hover { background: var(--lilac); color: var(--ink) }
+.panel-title.people { --band: var(--mint) }
+.panel-title.spaces { --band: var(--gold) }
+.panel-title.agenda { --band: #cdbaff }
+.panel-title::after {
+  content: ''; position: absolute; z-index: -1; width: 165px; height: 165px;
+  right: -56px; top: -10px; border-radius: 50%;
+  background: repeating-radial-gradient(circle,transparent 0 9px,#fffbea75 10px 15px);
+}
+.panel-title > span, .panel-title button {
+  width: 34px; height: 34px; display: grid; place-items: center; border-radius: 50%; border: 0;
+  background: var(--plum); color: var(--band); transform: rotate(-8deg);
+}
+.panel-title h2, .chat-welcome h3 { margin: 0; font: 900 28px/.98 var(--display); letter-spacing: -.06em; text-transform: uppercase }
+.panel-title i { color: var(--violet); font: 22px Arial; align-self: start; margin: -2px 0 0 -5px; animation: office-spin 18s linear infinite }
+.panel-title b { font-size: 12px; background: var(--cream); padding: 3px 8px; border-radius: 20px }
+.panel-title button { margin-left: auto; background: var(--cream); color: var(--plum); transform: none }
+.panel-title button:hover { background: var(--plum); color: var(--cream); transform: rotate(10deg) }
 .workplace .panel-switch { border-radius: 14px; margin-bottom: 10px; background: var(--soft) }
 .workplace .panel-switch button { border-radius: 10px; padding: 9px 3px; font-size: 12px; font-weight: 700; color: var(--muted) }
-.workplace .panel-switch button.selected { background: var(--plum); color: var(--cream); box-shadow: 0 2px #21054525 }
+.workplace .panel-switch button.selected { background: var(--violet); color: var(--cream); box-shadow: 0 2px #21054525 }
 .workplace .panel-switch button:not(.selected):enabled:hover { background: var(--lilac); color: var(--ink) }
 .workplace :is(.panel-scroll,.messages) { scrollbar-width: thin; scrollbar-color: var(--line) transparent; overscroll-behavior: contain }
 .workplace .panel-search { border-radius: 13px; height: 43px; margin-bottom: 12px }
@@ -175,6 +212,23 @@
 .workplace :is(.panel-search,.compose-input):focus-within { border-color: #9b63ff; box-shadow: 0 0 0 3px #9762ff28 }
 
 /* Conversation */
+.workplace .chat-compose { position: relative }
+.workplace .compose-input .emoji-trigger {
+  background: transparent; color: var(--muted); width: 33px; height: 34px; padding: 0; margin-right: 4px;
+}
+.workplace .compose-input .emoji-trigger:is(:hover,[aria-expanded=true]) { color: var(--plum); background: var(--gold) }
+.workplace .chat-emoji {
+  position: absolute; bottom: calc(100% - 3px); inset-inline: 14px; display: grid; grid-template-columns: repeat(6,1fr);
+  background: var(--paper); border-radius: 18px; border: 1px solid var(--line);
+  padding: 9px; gap: 3px; box-shadow: 0 5px 20px #21054522; animation: office-in .18s ease-out;
+}
+.workplace .chat-emoji button { background: transparent; border: none; padding: 5px 0; border-radius: 12px; font-size: 21px }
+.workplace .chat-emoji button:is(:hover,:focus-visible) { background: var(--lilac); transform: scale(1.12) }
+.workplace .message-avatar { align-items: center }
+.workplace .message:nth-of-type(3n+1) .message-avatar, .workplace .person-card:nth-child(3n+1) .person-avatar { background: var(--pink) }
+.workplace .message:nth-of-type(3n+2) .message-avatar, .workplace .person-card:nth-child(3n+2) .person-avatar { background: var(--gold) }
+.workplace .message:nth-of-type(3n) .message-avatar, .workplace .person-card:nth-child(3n) .person-avatar { background: var(--mint) }
+.workplace .message .message-avatar { color: var(--plum) }
 .workplace .messages { padding: 10px 17px 0 }
 .workplace .dm-heading { font-size: 14px; gap: 9px }
 .workplace .dm-heading button { flex: none }
@@ -201,6 +255,7 @@
 .workplace .chat-compose { background: transparent; border: 0; padding: 12px 15px 15px }
 .workplace .compose-input { background: var(--paper); border-radius: 16px; height: 54px; padding: 6px; box-shadow: 0 3px var(--line) }
 .workplace .compose-input button { border: 0; background: var(--violet); color: white; width: 39px; height: 39px; border-radius: 12px }
+.workplace .compose-input button:not(.emoji-trigger) { transition: transform .16s }
 .workplace .compose-input button:disabled { background: var(--lilac); color: var(--lilac-ink); opacity: 1 }
 .workplace .chat-compose > span { font-size: 11px; margin-top: 11px }
 .chat-welcome { min-height: 100%; padding: 8px; display: flex; flex-direction: column; justify-content: center; align-items: center; text-align: center }
@@ -218,6 +273,19 @@
 .chat-welcome button:hover { background: var(--lilac); transform: translateY(-2px) }
 
 /* People, spaces and agenda */
+.people-filter { display: flex; flex: none; gap: 6px; padding: 0 16px 12px }
+.people-filter button {
+  flex: 1; border: 1px solid var(--line); border-radius: 30px; min-height: 34px;
+  background: var(--paper); color: var(--ink); font-weight: 700; font-size: 12px;
+  display: flex; align-items: center; justify-content: center; gap: 5px;
+}
+.people-filter button, .workplace .panel-switch button { transition: transform .16s }
+.people-filter button:active, .workplace .panel-switch button:enabled:active { transform: scale(.96) }
+.people-filter button:hover { background: var(--lilac) }
+.people-filter button[aria-pressed=true] { background: var(--violet); color: white; border-color: transparent }
+.people-filter b { font-size: 11px; color: var(--plum); padding: 1px 5px; background: var(--mint); border-radius: 12px }
+.workplace .person-card:hover { border-color: #b795f0 }
+.workplace .person-card[data-self=true] { border-color: var(--line) }
 .workplace .person-card { border-radius: 17px; box-shadow: 0 2px var(--line); margin: 2px 0 13px }
 .workplace .person-card[data-self=true] { background: var(--soft) }
 .workplace .person-avatar { width: 51px; height: 52px; border-radius: 15px; align-items: end }
@@ -232,7 +300,7 @@
 .workplace .person-actions button:first-child { background: var(--lilac); color: var(--lilac-ink) }
 .workplace .person-actions button:last-child { background: var(--pink); color: var(--plum) }
 .workplace .person-actions button:is(:hover,[aria-pressed=true]) { background: var(--violet); color: white }
-.workplace .panel-invite { margin: 12px 16px 18px; height: 43px }
+.workplace .panel-invite { border-radius: 34px; margin: 12px 16px 18px; height: 43px }
 .workplace .space-card { border-radius: 17px; box-shadow: 0 2px var(--line); margin-top: 2px }
 .workplace .space-card.current { border-color: #9c66fc; box-shadow: 0 2px #9c66fc }
 .workplace .space-meta, .workplace .you-are-here, .workplace .panel-footnote, .workplace .section-action, .workplace .agenda-card small { font-size: 11px }
@@ -291,6 +359,18 @@
 .workplace .expressive-reactions button { color: var(--ink) }
 .workplace .expressive-reactions button:hover { background: var(--lilac) }
 
+@media (min-width: 1101px) and (min-height: 731px) {
+  .workplace .control-cluster { background: #ffffff0c; border: 1px solid var(--edge); padding: 6px 8px 8px; border-radius: 25px }
+}
+@media (max-width: 410px) {
+  .workplace .workspace-heading > span { display: none }
+  .workplace .workspace-heading strong { white-space: normal; overflow-wrap: anywhere; max-height: 32px }
+}
+@media (max-width: 374px) {
+  .workplace .panel-title { gap: 6px; padding-inline: 11px }
+  .panel-title h2 { font-size: 23px }
+  .people-filter button { padding-inline: 3px; font-size: 11px; gap: 3px }
+}
 @keyframes office-spin { to { transform: rotate(360deg) } }
 @keyframes office-in { from { opacity: .25; transform: translateY(5px) } }
 @media (prefers-reduced-motion: reduce) {
@@ -302,7 +382,7 @@
 }
 @container (width < 650px) {
   .workplace .room-activities > span { display: none }
-  .workplace .room-pin { max-width: calc(100% - 160px); font-size: 14px; padding: 9px; gap: 5px }
+  .workplace .room-pin { max-width: calc(100% - 160px); font-size: 14px; padding: 4px 9px 4px 4px; gap: 5px }
   .workplace .campus-map { width: 120px }
 }
 @container (width < 440px) {
@@ -322,7 +402,7 @@
   .workplace .meeting-control { width: 66px; height: 54px }
   .workplace .control-cluster { gap: 6px }
   .workplace .meeting-controls { padding: 0 15px }
-  .panel-title { padding-block: 12px }
+  .panel-title { padding-block: 11px; margin-bottom: 10px }
   .workplace .communication-panel { margin-left: 10px }
   .workplace .workspace-body { padding-right: 10px }
 }
@@ -352,7 +432,7 @@
   .workplace .header-actions { gap: 4px }
   .workplace .header-actions .icon-btn, .workplace .account-header-button,.workplace .header-actions .invite-button { width: 32px; height: 32px; border-radius: 11px; margin: 0 }
   .workplace .workspace-heading strong { font-size: 13px }
-  .workplace .workspace-heading > span { font-size: 10px }
+  .workplace .workspace-heading > span { font-size: 10px; gap: 3px }
   .workplace .team-stack, .workplace .header-divider { display: none }
   .workplace .meeting-controls { grid-template-columns: 1fr auto; gap: 6px; padding: 6px 8px 10px }
   .workplace .self-summary .self-avatar { width: 35px; height: 35px; border-radius: 10px }
@@ -385,7 +465,9 @@
   .workplace .self-summary > div:first-of-type > strong { max-width: 80px }
   .workplace .meeting-control > span { font-size: 9px }
   .workplace .leave-button { font-size: 0; gap: 0; padding: 0 8px }
-  .panel-title { padding-block: 6px }
+  .panel-title { padding-block: 6px; margin-bottom: 5px }
+  .workplace .chat-emoji { grid-template-columns: repeat(8,1fr); padding: 3px; max-height: 33dvh; overflow: auto }
+  .workplace .chat-emoji button { font-size: 16px }
   .workplace .chat-compose { padding: 6px 12px 10px }
   .workplace .expressive-reactions { bottom: 64px }
   .workplace .activity-rail button { height: 43px }

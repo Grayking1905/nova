@@ -1,44 +1,46 @@
+import { drawWindowBay } from './WindowBay';
 import type { Context } from './primitives';
-import { rect, line, text } from './primitives';
+import { rect, line, oval, text } from './primitives';
+import { cream, gold, ink, palette, display, star } from './Materials';
 import type { Zone } from '../map';
 
-export function drawRoomArchitecture(c: Context, z: Zone, number: number) {
-  const wall = (x: number, y: number, w: number, h: number) => {
-    rect(c, x + 2, y + 7, w, h, 3, '#6b77784a');
-    rect(c, x, y + 3, w, h, 3, '#c8c9bc');
-    rect(c, x, y - 3, w, h, 3, '#f7f4e9');
-    line(c, x + 3, y - 2, x + w - 3, y - 2, '#ffffffa0');
-  };
-  const half = z.w / 2 - 80;
-  wall(z.x, z.y, z.w, 16);
-  wall(z.x, z.y, 14, z.h);
-  wall(z.x + z.w - 14, z.y, 14, z.h);
-  wall(z.x, z.y + z.h - 14, half, 14);
-  wall(z.x + z.w / 2 + 80, z.y + z.h - 14, half, 14);
-  if (z.y > 100) {
-    rect(c, z.x + half, z.y - 4, 160, 28, 0, '#e5e7dc');
-    line(c, z.x + half + 5, z.y + 10, z.x + half + 155, z.y + 10, '#b7bbae', 2);
+export function drawRoomArchitecture(c:Context,z:Zone,number:number) {
+  const {w,h,id}=z;
+  const {edge,seam,trim}=palette(id);
+  c.save(); c.translate(z.x,z.y);
+  // Cutaway back wall. The north passage stays clear on both lower floors.
+  for(const x of [0,610]){
+    rect(c,x,0,450,48,5,seam);
+    for(let i=0;i<14;i++)line(c,x+8+i*32,9,x+8+i*32,43,'#ffffff1e',2);
+    rect(c,x,39,450,9,2,edge);
+    rect(c,x,-4,450,15,4,cream,'#381e5b73');
+    line(c,x+5,40,x+445,40,'#f9dbaf88',2);
   }
-  // Door jambs and a flush brass threshold communicate the actual opening.
-  const doorX = z.x + z.w / 2 - 80;
-  rect(c, doorX - 5, z.y + z.h - 20, 6, 26, 2, z.accent);
-  rect(c, doorX + 159, z.y + z.h - 20, 6, 26, 2, z.accent);
-  line(c, doorX + 4, z.y + z.h - 3, doorX + 156, z.y + z.h - 3, '#a7997c', 2);
-  if (z.id !== 'stage' && z.id !== 'studio') {
-    const positions=z.y>100?[120,186,252,690,756,822]:[z.w/2-98,z.w/2-32,z.w/2+34];
-    for (const offset of positions) {
-      const x=z.x+offset;
-      rect(c,x,z.y-5,60,16,3,'#9ebfc4','#f7ffff');
-      rect(c,x+3,z.y-2,54,8,1,'#cae2dc');
-      line(c,x+8,z.y,x+29,z.y,'#ffffffa6',2);
+  if(z.y===100) {
+    rect(c,445,-3,170,51,2,seam);
+    rect(c,444,-4,172,15,2,cream);
+    for(const x of [476,530,584])star(c,x,29,9,trim);
+  }
+  for(const x of [120,650])drawWindowBay(c,x,id==='meeting'||id==='stage',number+x/10);
+  for(const x of [0,w-16]){
+    rect(c,x,0,16,h,6,seam);
+    rect(c,x,-4,16,h-4,6,cream);
+    for(let y=48;y<h-40;y+=98) {
+      rect(c,x+3,y,10,66,3,edge);
+      rect(c,x+6,y+6,4,53,2,'#ffedd551');
     }
   }
-  // Legible room plaque, rather than lettering floating on the floor.
-  const width = z.id === 'hub' ? 240 : 215;
-  const x = z.x + z.w / 2 - width / 2, y = z.y + z.h - 73;
-  rect(c, x, y, width, 43, 11, '#f8f3e7b5', '#ffffff60');
-  rect(c, x + 8, y + 8, 27, 27, 8, `${z.accent}24`);
-  text(c, `0${number}`, x + 21.5, y + 26, 11, z.accent, 700);
-  text(c, z.name, x + 46, y + 19, 17, z.accent, 700, 'left');
-  text(c, `${z.capacity} SEATS · ${z.subtitle}`, x + 46, y + 33, 6.5, z.accent, 600, 'left');
+  for(const x of [0,610]) {
+    rect(c,x,h-14,450,24,5,seam);
+    rect(c,x,h-18,450,14,4,cream);
+    for(let i=0;i<5;i++)rect(c,x+20+i*84,h-2,74,4,2,'#ffffff48');
+  }
+  const y=h-59;
+  rect(c,402,y+4,256,38,10,edge);
+  rect(c,402,y,256,38,10,ink,cream);
+  oval(c,424,y+19,13,13,gold);
+  text(c,`0${number}`,424,y+24,13,ink,900);
+  display(c,z.name,531,y+26,id==='library'?16:18,cream);
+  star(c,635,y+19,9,id==='sprint'?gold:trim);
+  c.restore();
 }

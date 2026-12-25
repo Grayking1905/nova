@@ -1,8 +1,9 @@
 import { Fragment, useEffect, useRef, useState } from 'react';
 import type { RefObject } from 'react';
-import { ArrowRight, CalendarDays, UserPlus, Hand, LayoutGrid, Globe2, MapPin, MessageCircle, Mic, MicOff, Navigation, Reply, Search, Send, Users, X } from 'lucide-react';
+import { ArrowRight, CalendarDays, UserPlus, Hand, LayoutGrid, Globe2, MapPin, MessageCircle, Mic, MicOff, Navigation, Reply, Search, Send, Smile, Users, X } from 'lucide-react';
 import type { useRoom } from '../hooks/useRoom';
 import type { ChatMessage } from '../types';
+import { reactions } from '../world/reactions';
 import { zones, zoneAt } from '../world/map';
 import { followPoint } from '../world/follow';
 import { UserPhoto } from './auth/UserPhoto';
@@ -22,6 +23,25 @@ const sections = {
 };
 export function WorkspacePanel({ onClose, hidden, room, panel, setPanel, selectedConversation, onConversation, zoneId, question, setQuestion, chatInput, onNavigate, onInvite, followId, onFollow }: Props) {
   const [drafts, setDrafts] = useState<Record<string,string>>({}), [filters, setFilters] = useState<Partial<Record<Panel,string>>>({}), [reply, setReply] = useState<ChatMessage | null>(null);
+  const [localOnly, setLocalOnly] = useState(false);
+  const [emojiOpen, setEmojiOpen] = useState(false);
+  const emojiMenu = useRef<HTMLDivElement>(null);
+  const emojiButton = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    if (!emojiOpen) return;
+    const dismiss = (event: PointerEvent) => {
+      if (!emojiMenu.current?.contains(event.target as Node) && !emojiButton.current?.contains(event.target as Node)) setEmojiOpen(false);
+    };
+    const escape = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') { setEmojiOpen(false); emojiButton.current?.focus(); }
+    };
+    document.addEventListener('pointerdown', dismiss);
+    document.addEventListener('keydown', escape);
+    return () => {
+      document.removeEventListener('pointerdown', dismiss);
+      document.removeEventListener('keydown', escape);
+    };
+  }, [emojiOpen]);
   const { title, icon: Icon } = sections[panel];
   const self = room.players.find(player => player.id === room.id);
   const conversation = (question || (selectedConversation === 'room' && !zoneId)) ? (zoneId ? 'room' : 'campus') : selectedConversation;
@@ -33,6 +53,18 @@ export function WorkspacePanel({ onClose, hidden, room, panel, setPanel, selecte
   const draftKey = `${conversation}:${channelZone || ''}:${question ? 'question' : 'message'}`;
   const draft = drafts[draftKey] || '';
   const setDraft = (text: string) => setDrafts({ ...drafts, [draftKey]: text });
+  const insertEmoji = (emoji: string) => {
+    const input = chatInput.current;
+    if (!input) return;
+    const start = input.selectionStart ?? draft.length;
+    const end = input.selectionEnd ?? start;
+    const text = draft.slice(0, start) + emoji + draft.slice(end);
+    if (text.length > input.maxLength) return;
+    setDraft(text);
+    setEmojiOpen(false);
+    input.focus();
+    requestAnimationFrame(() => input.setSelectionRange(start + emoji.length, start + emoji.length));
+  };
   const goConversation = (next: string) => { onConversation(next); setReply(null); setQuestion(false); };
   const validReply = reply && !question && (dmId ? !!reply.recipientId && [reply.playerId, reply.recipientId].every(id => id === room.id || id === dmId) : !reply.recipientId && reply.zoneId === channelZone) ? reply : null;
   const latestId = visible.at(-1)?.id;
@@ -43,11 +75,13 @@ export function WorkspacePanel({ onClose, hidden, room, panel, setPanel, selecte
   const day = (time: number) => new Date(time).toDateString();
   const search = filters[panel] || '';
   const setSearch = (text: string) => setFilters({ ...filters, [panel]: text });
-  const people = room.players.filter(player => `${player.name} ${player.statusText} ${zoneAt(player.x, player.y)?.name}`.toLowerCase().includes(search.toLowerCase()));
+  const inRoom = zoneId ? room.players.filter(player => zoneAt(player.x, player.y)?.id === zoneId) : [];
+  const filteredByRoom = localOnly && !!zoneId;
+  const people = (filteredByRoom ? inRoom : room.players).filter(player => `${player.name} ${player.statusText} ${zoneAt(player.x, player.y)?.name}`.toLowerCase().includes(search.toLowerCase()));
   const spaces = zones.filter(z => `${z.name} ${roomDetails[z.id].description}`.toLowerCase().includes(search.toLowerCase()));
   return <aside aria-label={title} className="communication-panel">
     <header className={`panel-title ${panel}`} key={panel}>
-      <span><Icon size={20}/></span><h2>{title}</h2>
+      <span><Icon size={20}/></span><h2>{title}</h2><i aria-hidden="true">✳</i>
       {panel === 'people' && <b>{room.players.length}</b>}
       {panel === 'spaces' && <b>{zones.length}</b>}
       <button aria-label={`Close ${title}`} onClick={onClose}><X size={18}/></button>
@@ -84,14 +118,40 @@ export function WorkspacePanel({ onClose, hidden, room, panel, setPanel, selecte
           </Fragment>;
         })}<div ref={end} />
       </div>
-      <form className="chat-compose" onSubmit={e => { e.preventDefault(); if (!draft.trim() || room.status !== 'connected' || dmId && !peer) return; room.send({ type: 'chat', text: draft, kind: question ? 'question' : 'message', ...(dmId ? { recipientId: dmId } : channelZone ? { zoneId: channelZone } : {}), ...(validReply ? { replyTo: validReply.id } : {}) }); setDraft(''); setReply(null); setQuestion(false); }}>
+      <form className="chat-compose" onSubmit={e => { e.preventDefault(); setEmojiOpen(false); if (!draft.trim() || room.status !== 'connected' || dmId && !peer) return; room.send({ type: 'chat', text: draft, kind: question ? 'question' : 'message', ...(dmId ? { recipientId: dmId } : channelZone ? { zoneId: channelZone } : {}), ...(validReply ? { replyTo: validReply.id } : {}) }); setDraft(''); setReply(null); setQuestion(false); }}>
         {validReply && <div className="question-mode"><span><Reply size={12} /> Reply to {validReply.name}</span><button type="button" onClick={() => setReply(null)} aria-label="Cancel reply"><X size={13} /></button></div>}
         {question && <div className="question-mode">Asking a question<button type="button" onClick={() => setQuestion(false)} aria-label="Cancel question"><X size={13} /></button></div>}
-        <div className="compose-input"><input ref={chatInput} value={draft} maxLength={1200} onChange={e => setDraft(e.target.value)} onKeyDown={e => { if (e.key === 'Escape') e.currentTarget.blur(); }} disabled={!!dmId && !peer} placeholder={question ? 'Ask the presenter…' : dmId && !peer ? 'Teammate left' : `Message ${channelName}…`} aria-label="Message your team" /><button disabled={!draft.trim() || room.status !== 'connected' || !!dmId && !peer} aria-label="Send message"><Send size={17} /></button></div><span>{dmId ? 'Only you and this teammate can see these messages' : channelZone ? `Chatting in ${channelName}` : 'Visible to everyone on campus'}</span>
+        {emojiOpen && <div ref={emojiMenu} className="chat-emoji" role="group" aria-label="Insert emoji">
+          {reactions.map(({emoji,label}) => <button type="button" key={emoji} title={label}
+            aria-label={`Insert ${label}`} onClick={()=>insertEmoji(emoji)}>{emoji}</button>)}
+        </div>}
+        <div className="compose-input">
+          <input ref={chatInput} value={draft} maxLength={1200} onChange={e => setDraft(e.target.value)} onKeyDown={e => { if (e.key === 'Escape') e.currentTarget.blur(); }} disabled={!!dmId && !peer} placeholder={question ? 'Ask the presenter…' : dmId && !peer ? 'Teammate left' : `Message ${channelName}…`} aria-label="Message your team" />
+          <button ref={emojiButton} type="button" className="emoji-trigger" aria-label="Choose emoji" aria-expanded={emojiOpen}
+            disabled={!!dmId && !peer} onClick={()=>setEmojiOpen(!emojiOpen)}><Smile size={19}/></button>
+          <button disabled={!draft.trim() || room.status !== 'connected' || !!dmId && !peer} aria-label="Send message"><Send size={17} /></button></div><span>{dmId ? 'Only you and this teammate can see these messages' : channelZone ? `Chatting in ${channelName}` : 'Visible to everyone on campus'}</span>
       </form>
     </> : panel === 'people' ? <>
       <label className="panel-search"><Search size={16} /><input placeholder="Find a teammate…" aria-label="Find a teammate" value={search} onChange={e => setSearch(e.target.value)} /></label>
-      <div key="people" className="people-list panel-scroll">{people.map(player => <article className="person-card" key={player.id} data-self={player.id === room.id}><div className="person-row"><span className="person-avatar" style={{ background: `${player.shirt}25` }}>{player.photoUrl?<UserPhoto name={player.name} url={player.photoUrl}/>:<AvatarPreview avatar={player} size={51} portrait still />}<i className={`presence-dot ${player.availability || 'available'}`} /></span><div><strong>{player.name}{player.id === room.id ? ' (you)' : ''}</strong><small>{player.statusText || availabilityLabels[player.availability || 'available']}</small><span><MapPin size={12}/> {zoneAt(player.x, player.y)?.name || 'On the walkway'}</span></div>{player.hand ? <Hand size={15} className="raised" /> : player.mic ? <Mic size={14} /> : <MicOff size={14} />}</div>{player.id !== room.id && <div className="person-actions"><button onClick={() => { const point = followPoint(player); onNavigate(point.x, point.y); }}><Navigation size={13} /> Walk over</button><button aria-label={`Follow ${player.name}`} onClick={() => onFollow(followId === player.id ? null : player.id)} aria-pressed={followId === player.id}>{followId === player.id ? 'Following ✓' : 'Follow'}</button><button onClick={() => { goConversation(`dm:${player.id}`); setPanel('chat'); requestAnimationFrame(() => chatInput.current?.focus()); }} aria-label={`Message ${player.name}`}><MessageCircle size={14} /></button></div>}</article>)}{!people.length && <p className="empty-search">No teammates found. Try another name.</p>}</div>
+      <div className="people-filter">
+        <button aria-pressed={!filteredByRoom} onClick={()=>setLocalOnly(false)}>Everyone</button>
+        <button disabled={!zoneId} aria-pressed={filteredByRoom} onClick={()=>setLocalOnly(true)}><MapPin size={13}/> This room <b>{inRoom.length}</b></button>
+      </div>
+      <div key="people" className="people-list panel-scroll">
+        {people.map(player => <article className="person-card" key={player.id} data-self={player.id === room.id}>
+          <div className="person-row">
+            <span className="person-avatar">{player.photoUrl?<UserPhoto name={player.name} url={player.photoUrl}/>:<AvatarPreview avatar={player} size={51} portrait still />}<i className={`presence-dot ${player.availability || 'available'}`} /></span>
+            <div><strong>{player.name}{player.id === room.id ? ' (you)' : ''}</strong><small>{player.statusText || availabilityLabels[player.availability || 'available']}</small><span><MapPin size={12}/> {zoneAt(player.x, player.y)?.name || 'On the walkway'}</span></div>
+            {player.hand ? <Hand size={15} className="raised" /> : player.mic ? <Mic size={14} /> : <MicOff size={14} />}
+          </div>
+          {player.id !== room.id && <div className="person-actions">
+            <button onClick={() => { const point = followPoint(player); onNavigate(point.x, point.y); }}><Navigation size={13} /> Walk over</button>
+            <button aria-label={`Follow ${player.name}`} onClick={() => onFollow(followId === player.id ? null : player.id)} aria-pressed={followId === player.id}>{followId === player.id ? 'Following ✓' : 'Follow'}</button>
+            <button onClick={() => { goConversation(`dm:${player.id}`); setPanel('chat'); requestAnimationFrame(() => chatInput.current?.focus()); }} aria-label={`Message ${player.name}`}><MessageCircle size={14} /></button>
+          </div>}
+        </article>)}
+        {!people.length && <p className="empty-search">No teammates found. Try another name.</p>}
+      </div>
       <button className="panel-invite" onClick={onInvite}><UserPlus size={17} /> Invite teammates</button>
     </> : panel === 'spaces' ? <>
       <label className="panel-search"><Search size={16} /><input placeholder="Find a space…" aria-label="Find a space" value={search} onChange={e => setSearch(e.target.value)} /></label>

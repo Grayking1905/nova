@@ -1,6 +1,6 @@
 export type Context = CanvasRenderingContext2D;
 
-export function rect(c: Context, x: number, y: number, w: number, h: number, r: number, fill: string, stroke?: string) {
+export function rect(c: Context, x: number, y: number, w: number, h: number, r: number, fill: string | CanvasGradient, stroke?: string) {
   c.beginPath();
   c.roundRect(x, y, w, h, r);
   c.fillStyle = fill;
@@ -28,9 +28,14 @@ export function text(c: Context, value: string, x: number, y: number, size: numb
 export function surface(c: Context, x: number, y: number, w: number, h: number, r: number, top: string, edge: string) {
   // A consistent raised edge makes objects read as furniture at every zoom level.
   c.save();
-  c.shadowColor = '#293b4330'; c.shadowBlur = 15; c.shadowOffsetY = 9;
+  c.shadowColor = '#35194645'; c.shadowBlur = 12; c.shadowOffsetX = 3; c.shadowOffsetY = 8;
   rect(c, x, y + 5, w, h, r, edge);
   c.restore();
   rect(c, x, y + 5, w, h, r, edge);
-  rect(c, x, y, w, h, r, top, '#ffffff75');
+  const finish = c.createLinearGradient(x, y, x, y + h);
+  finish.addColorStop(0, '#ffffff50');
+  finish.addColorStop(.35, '#ffffff00');
+  finish.addColorStop(1, '#41095014');
+  rect(c, x, y, w, h, r, top, '#39124852');
+  rect(c, x, y, w, h, r, finish, '#ffffff85');
 }
