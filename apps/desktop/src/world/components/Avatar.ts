@@ -59,7 +59,7 @@ export function drawAvatar(c:CanvasRenderingContext2D,a:Avatar,x:number,y:number
   drawAvatarAccessories(c,a,head);
   c.restore();
   for(const {side,arm} of arms)if(!behind(arm))drawAvatarArm(c,a,p,arm,side);
-  const hand=arms.find(({side})=>side===1)!.arm;
+  const hand=arms.find(({side})=>side===(p.watering&&p.facing<-.5?-1:1))!.arm;
   drawAvatarReactionEffects(c,p,!!o.reducedMotion,hand);
   c.restore();
 }

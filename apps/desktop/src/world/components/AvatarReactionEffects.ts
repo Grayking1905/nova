@@ -4,6 +4,16 @@ import { capsule, oval, stroke } from './AvatarPaint';
 
 export function drawAvatarReactionEffects(c:CanvasRenderingContext2D,p:AvatarPose,reduced:boolean,hand:ArmPose){
   const t=p.gestureTime;
+  if(p.watering>.02){
+    c.save();c.translate(hand.x,hand.y);c.scale(p.facing<0?-1:1,1);
+    c.globalAlpha=p.watering;c.rotate(.65*p.watering);
+    stroke(c,[[9,5],[18,-4],[20,-4]],'#457871',4);
+    stroke(c,[[2,6],[-5,6],[-5,-3],[3,-3]],'#4e8d80',2);
+    capsule(c,0,-4,13,14,3,'#56978b');
+    capsule(c,-1,-5,15,3,1,'#c3ddbd');
+    oval(c,6,3,2,2,'#ffe5ab');
+    c.restore();
+  }
   if(p.coffee>.1&&hand.depth>=-3.2){
     c.save();c.translate(hand.x,hand.y);c.scale(p.facing<-.5?-1:1,1);c.translate(-7,43);
     c.globalAlpha=p.coffee;capsule(c,9,-49,12,14,3,'#fff1d5');

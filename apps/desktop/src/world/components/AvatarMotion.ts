@@ -13,15 +13,15 @@ export function orientation(yaw:number) {
 export type AvatarPose = {
   yaw:number;hipAngle:number;headAngle:number;turn:number;
   dance:number;laugh:number;think:number;coffee:number;heart:number;surprise:number;sleep:number;
-  phase:number; walk:number; seat:number; raised:number; wave:number; clap:number; celebrate:number;
+  phase:number; walk:number; seat:number; sofa:number; watering:number; reach:number; raised:number; wave:number; clap:number; celebrate:number;
   facing:number; back:number; gestureTime:number; blink:number; breath:number; lean:number; hairSway:number;
 };
-export type MotionInput = { x:number; y:number; moving:boolean; direction:Facing; seated:boolean; hand?:boolean; reaction?:string; reactionAge?:number };
+export type MotionInput = { x:number; y:number; moving:boolean; direction:Facing; seated:boolean; sofa?:boolean; actionAge?:number; watering?:boolean; hand?:boolean; reaction?:string; reactionAge?:number };
 export type AvatarMotion = { x:number; y:number; time:number; seed:number; momentum:number; heading?:number; direction?:Facing; pose:AvatarPose };
 
 export function createAvatarMotion(id:string,x=0,y=0):AvatarMotion {
   const seed=[...id].reduce((value,char)=>(value*31+char.charCodeAt(0))>>>0,7)%5200;
-  return {x,y,time:-1,seed,momentum:0,pose:{yaw:0,hipAngle:0,headAngle:0,turn:0,dance:0,laugh:0,think:0,coffee:0,heart:0,surprise:0,sleep:0,phase:seed/5200*Math.PI*2,walk:0,seat:0,raised:0,wave:0,clap:0,celebrate:0,facing:0,back:0,gestureTime:0,blink:0,breath:0,lean:0,hairSway:0}};
+  return {x,y,time:-1,seed,momentum:0,pose:{yaw:0,hipAngle:0,headAngle:0,turn:0,dance:0,laugh:0,think:0,coffee:0,heart:0,surprise:0,sleep:0,phase:seed/5200*Math.PI*2,walk:0,seat:0,sofa:0,watering:0,reach:0,raised:0,wave:0,clap:0,celebrate:0,facing:0,back:0,gestureTime:0,blink:0,breath:0,lean:0,hairSway:0}};
 }
 
 const approach=(value:number,target:number,speed:number,dt:number)=>value+(target-value)*(1-Math.exp(-speed*dt));
@@ -62,11 +62,17 @@ export function advanceAvatarMotion(state:AvatarMotion,input:MotionInput,time:nu
   if(walking&&!reducedMotion)p.phase=(p.phase+distance/strideLength*Math.PI*2)%(Math.PI*2);
   const drive=walking && dt ? Math.max(-1,Math.min(1,(input.x-state.x)/(dt*300))) : 0;
   state.momentum=reducedMotion?0:approach(state.momentum,drive,11,dt);
-  const blend=(key:'dance'|'laugh'|'think'|'coffee'|'heart'|'surprise'|'sleep'|'walk'|'seat'|'raised'|'wave'|'clap'|'celebrate',target:number,speed=13)=>{
+  const blend=(key:'dance'|'laugh'|'think'|'coffee'|'heart'|'surprise'|'sleep'|'walk'|'seat'|'sofa'|'raised'|'wave'|'clap'|'celebrate',target:number,speed=13)=>{
     p[key]=reducedMotion?target:approach(p[key],target,speed,dt||1/60);
   };
   blend('walk',reducedMotion?0:Number(walking),walking?16:20);
-  blend('seat',Number(input.seated),12);
+  blend('seat',Number(input.seated),input.seated?8:14);
+  blend('sofa',Number(input.seated&&input.sofa),input.seated?8:14);
+  // Ease into contact, hold through the switch click, then withdraw the hand.
+  const age=input.actionAge??Infinity;
+  const t=Math.max(0,Math.min(1,age/300,(850-age)/440));
+  p.reach=reducedMotion?0:input.moving||input.seated?approach(p.reach,0,18,dt):t*t*(3-2*t);
+  p.watering=input.watering?p.reach:0;
   blend('raised',Number(!!input.hand),10);
   blend('wave',Number(wave),14);blend('clap',Number(clap),14);blend('celebrate',Number(celebrate),12);
   for(const gesture of ['dance','laugh','think','coffee','heart','surprise','sleep'] as const)blend(gesture,Number(motion===gesture),12);

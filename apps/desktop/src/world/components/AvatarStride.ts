@@ -48,11 +48,11 @@ export function bodyPose(p:AvatarPose) {
   return {
     walk,dance,jump,weight,twist,hipYaw,chestYaw,
     hipX:(sway*2.65-relax*1.27)*Math.cos(p.hipAngle),
-    hipY:-35+p.seat*15+impact*2.55-jump*9-Math.abs(dance)*2+beat*.65+Math.abs(p.turn)*1.8,
-    shoulders:-sway*.048*Math.cos(p.yaw)+p.lean+dance*.12+p.sleep*.07+relax*.034+p.turn*.042
+    hipY:-35+p.seat*15+Math.sin(p.seat*Math.PI)*3+impact*2.55-jump*9-Math.abs(dance)*2+beat*.65+Math.abs(p.turn)*1.8,
+    shoulders:p.reach*p.facing*.105-p.sofa*.04-sway*.048*Math.cos(p.yaw)+p.lean+dance*.12+p.sleep*.07+relax*.034+p.turn*.042
       +p.facing*walk*.042*Math.sin(phase*2-.55),
     headX:-twist*1.12*Math.cos(p.yaw)+p.facing*impact*.56+p.turn*1.15,
-    headTilt:.019*sway-p.lean*.47-dance*.075+p.think*.15+p.sleep*.18-relax*.046
+    headTilt:p.reach*p.facing*.085+p.sofa*.07+.019*sway-p.lean*.47-dance*.075+p.think*.15+p.sleep*.18-relax*.046
       +p.facing*walk*.035*Math.sin(phase*2-.92),
     headY:p.breath*.42+Math.cos(phase*2-1.53)*walk*.97-beat*1.1+p.sleep*2,
   };
@@ -87,7 +87,7 @@ export function legPose(p:AvatarPose,b:BodyPose,side:number) {
   const target={
     x:side*(9.3-b.walk*2.1+p.seat*2)+2.5*b.dance,
     y:-3-step.lift*b.walk-Math.max(0,side*b.dance)*4-b.jump*10,
-    z:step.reach*b.walk+7*p.seat,
+    z:step.reach*b.walk+7*p.seat+p.sofa*(4+side*3),
   };
   const joints=solveLeg(hip,target,side);
   const root=project(hip,p.hipAngle),knee=project(joints.knee,p.hipAngle),foot=project(joints.ankle,p.hipAngle);
@@ -133,22 +133,25 @@ export function armPose(p:AvatarPose,b:BodyPose,side:number) {
   const dance=p.dance*(.72+Math.sin(p.gestureTime/155+side)*.26);
   const lift=Math.max(raised,p.celebrate,dance);
   const special=side===1?Math.max(p.coffee,p.think):0;
-  const gesture=Math.max(lift,special,p.clap,p.heart,p.seat);
+  const contactWeight=side===(p.facing<-.5?-1:1)?p.reach:0;
+  const gesture=Math.max(contactWeight,lift,special,p.clap,p.heart,p.seat);
   const reach=(amount:number,elbowX:number,elbowY:number,palmX:number,palmY:number)=>{
     ex=mix(ex,elbowX,amount);ey=mix(ey,elbowY,amount);
     x=mix(x,palmX,amount);y=mix(y,palmY,amount);
   };
   const out=side*Math.cos(p.yaw);
   reach(p.seat,sx+out*4,-30,out*8+p.facing*9,-21);
+  reach(p.sofa,sx+out*5,-28,out*(10+side*3),-17+side*2);
   reach(p.heart,sx+out*3,-29,out*4+p.facing*15,-34);
   reach(p.clap,sx+out*2,-29,out*(6.6-3.9*Math.cos(p.gestureTime/90))+p.facing*18,-35);
   reach(special,out*16+p.facing*7,-29,out*(7-p.think*3)+p.facing*14,-43-p.think*3);
   reach(lift,sx+out*(11+wave*1.6)+p.facing*9,-39-p.celebrate*4,sx+out*(14+5*wave)+p.facing*20,-54-p.celebrate*6+wave*wave);
-  const depth=mix((root.depth*2+middle.depth+end.depth)/4,root.depth+Math.cos(p.yaw)*9,gesture);
+  reach(contactWeight,sx+17*p.facing+out*3,-29,26*p.facing+out*10,-32-7*p.back);
+  const depth=mix(mix((root.depth*2+middle.depth+end.depth)/4,root.depth+Math.cos(p.yaw)*9,gesture),12,contactWeight);
   return {
     joints:{shoulder,elbow,palm},sx,sy,ex,ey,x,y,lift,depth,
     handScale:1+(1-gesture)*end.depth*.008,
-    wrist:side*(.21+lift*2.92+special*2+p.clap*1.96+p.heart*1.78+wave*.51)
+    wrist:contactWeight*side*1.45+side*(.21+lift*2.92+special*2+p.clap*1.96+p.heart*1.78+wave*.51)
       -p.facing*lowerAngle*.73*(1-gesture)+p.breath*.05,
   };
 }
