@@ -37,4 +37,13 @@ export const componentModels:Record<FixtureType,Model>={
   clock:{draw:drawClock,animate:animateClock},
   door:{draw:drawDoor,animate:animateDoor},
 };
-export function drawFixture(c:Context,f:Fixture) {const model=componentModels[f.type];c.save();if(model.size){c.translate(f.x,f.y);c.scale(f.w/model.size[0],f.h/model.size[1]);model.draw(c,{...f,x:0,y:0,w:model.size[0],h:model.size[1]});}else model.draw(c,f);c.restore();}
+export function drawFixture(c:Context,f:Fixture) {const model=componentModels[f.type];
+  c.save();
+  if(!['door','clock','noticeboard'].includes(f.type)){
+    const x=f.x+f.w/2,y=f.y+f.h;
+    c.save();c.translate(x+5,y+6);c.scale(f.w*.69,Math.min(40,f.h*.46));
+    const shadow=c.createRadialGradient(0,0,0,0,0,1);
+    shadow.addColorStop(0,'#38243863');shadow.addColorStop(.57,'#38243842');shadow.addColorStop(1,'#38243800');
+    c.fillStyle=shadow;c.fillRect(-1,-1,2,2);c.restore();
+  }
+  if(model.size){c.translate(f.x,f.y);c.scale(f.w/model.size[0],f.h/model.size[1]);model.draw(c,{...f,x:0,y:0,w:model.size[0],h:model.size[1]});}else model.draw(c,f);c.restore();}
