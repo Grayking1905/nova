@@ -8,7 +8,7 @@ import { FocusSession } from './world/components/FocusSession';
 import { ResourceLibrary } from './world/components/ResourceLibrary';
 import { ReactionPicker } from './world/components/ReactionPicker';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { ArrowRight, Bell, CalendarDays, Gamepad2, Timer, MapPin, Camera, CameraOff, Check, ChevronDown, Coffee, Copy, DoorOpen, FileUp, Hand, Headphones, HelpCircle, LayoutGrid, LockKeyhole, Maximize2, MessageCircle, Mic, MicOff, Minus, MonitorUp, Navigation, PenTool, Plus, Radio, Settings2, Smile, Users, Volume2, VolumeX, X } from 'lucide-react';
+import { ArrowRight, Bell, CalendarDays, Gamepad2, Timer, Search, Camera, CameraOff, Check, ChevronDown, Coffee, Copy, DoorOpen, FileUp, Hand, Headphones, HelpCircle, LayoutGrid, LockKeyhole, Maximize2, MessageCircle, Mic, MicOff, Minus, MonitorUp, Navigation, PenTool, Plus, Radio, Settings2, Smile, Users, Volume2, VolumeX, X } from 'lucide-react';
 import type { Avatar, JoinOptions, Player } from './types';
 import { useRoom, API } from './hooks/useRoom';
 import { useMedia } from './hooks/useMedia';
@@ -16,12 +16,13 @@ import World from './world/World';
 import { CampusMiniMap } from './world/components/CampusMiniMap';
 import { RoomActivities } from './world/components/RoomActivities';
 import { BreakGame } from './world/components/BreakGame';
-import { audible, fixtures, fixtureDistance, interactionPoint, presentationPoint, zoneAt, zones } from './world/map';
+import { audible, availableSeat, fixtures, fixtureDistance, interactionPoint, presentationPoint, zoneAt, zones } from './world/map';
 import type { Fixture } from './world/map';
 import { followPoint } from './world/follow';
 import { WelcomeScreen } from './components/WelcomeScreen';
 import { AvatarEditor } from './components/AvatarEditor';
 import { AvatarEditorDialog } from './components/AvatarEditorDialog';
+import { CampusFinder, RoomIcon } from './components/CampusFinder';
 import { WorkspacePanel } from './components/WorkspacePanel';
 import type { Panel } from './components/WorkspacePanel';
 import { availabilityLabels } from './components/workspaceContent';
@@ -79,7 +80,7 @@ const usesOverlayPanel = () => matchMedia('(max-width: 850px)').matches;
 function WorkplaceApp({auth}:{auth:ReturnType<typeof useAuth>}){
   const room=useRoom();const [avatar,setAvatar]=useState<Avatar>(()=>({...defaultAvatar,...auth.user!.avatar,name:auth.user!.name.slice(0,24)}));const [joinOpen,setJoinOpen]=useState(false);const [joinMode,setJoinMode]=useState<'public'|'join'|'create'>(new URLSearchParams(location.search).has('room')?'join':'public');
   const [roomCode,setRoomCode]=useState(new URLSearchParams(location.search).get('room')||'');const [password,setPassword]=useState('');const [roomName,setRoomName]=useState('Our creative space');const [publicRooms,setPublicRooms]=useState<{id:string;name:string;count:number}[]>([]);const [selectedRoom,setSelectedRoom]=useState('nova-campus');
-  const [panel,setPanel]=useState<Panel>('chat');const [question,setQuestion]=useState(false);const [modal,setModal]=useState<'present'|'board'|'help'|'settings'|'arcade'|'books'|'moments'|'avatar'|'profile'|null>(null);const [notice,setNotice]=useState('');
+  const [panel,setPanel]=useState<Panel>('chat');const [question,setQuestion]=useState(false);const [modal,setModal]=useState<'present'|'board'|'help'|'settings'|'arcade'|'books'|'moments'|'avatar'|'profile'|'finder'|null>(null);const [notice,setNotice]=useState('');
   const [joining,setJoining]=useState(false);
   const [focusOpen,setFocusOpen]=useState(false);
   const [selectedShelf,setSelectedShelf]=useState(fixtures.find(f=>f.type==='shelf')!.id);
@@ -94,6 +95,23 @@ function WorkplaceApp({auth}:{auth:ReturnType<typeof useAuth>}){
   const me=room.players.find(p=>p.id===room.id);const currentZone=me?zoneAt(me.x,me.y):undefined;const nearPeople=me?room.players.filter(p=>p.id!==me.id&&audible(me,p,room.presentation?.zoneId)):[];
   const unread=room.messages.filter(m=>m.playerId!==room.id&&m.time>lastRead).length;
   const showPanel = (next: Panel) => { setPanel(next); setCompact(false); };
+  const openFinder = useCallback(() => {
+    setReactions(false);
+    setNotifications(false);
+    setPresenceOpen(false);
+    setModal('finder');
+  }, []);
+  useEffect(() => {
+    if (room.status !== 'connected') return;
+    const shortcut = (event: KeyboardEvent) => {
+      if (!(event.metaKey || event.ctrlKey) || event.key.toLowerCase() !== 'k' || event.altKey || event.shiftKey) return;
+      if (document.querySelector('dialog[open]')) return;
+      event.preventDefault();
+      openFinder();
+    };
+    window.addEventListener('keydown', shortcut);
+    return () => window.removeEventListener('keydown', shortcut);
+  }, [room.status, openFinder]);
   const writeMessage = () => {
     showPanel('chat');
     requestAnimationFrame(() => chatInput.current?.focus());
@@ -136,12 +154,25 @@ function WorkplaceApp({auth}:{auth:ReturnType<typeof useAuth>}){
     else if(fixture.type==='plant')setNotice('A little water, a little care. Your plant is looking happy.');
     else if(fixture.type==='fountain')setNotice('A little pause by the water. Take a breath and enjoy the garden.');
     else if(fixture.type==='clock')setNotice(`Campus time · ${new Date().toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'})}`);
-    else if(fixture.type==='sofa')setNotice('A little comfort goes a long way. Ready for a good conversation.');
     else if(fixture.type==='table'){if(fixture.variant==='reception'){room.send({type:'status',reaction:'💜'});setNotice('Welcome to Nova. Pick a space and make yourself at home.');}else{writeMessage();setNotice('Bring an idea to the table. Your room chat is ready.');}}
     else if(fixture.type==='door'){const z=zones.find(z=>z.id===fixture.zoneId)!;const inside=me&&zoneAt(me.x,me.y)?.id===z.id;const point=inside?{x:fixture.x+fixture.w/2,y:fixture.y+(fixture.y===z.y?-65:80)}:z.entry;navigate(point.x,point.y);}
   };
-  const requestInteraction=(id:string)=>{if(usesOverlayPanel())setCompact(true);setFollowId(null);const f=fixtures.find(item=>item.id===id);if(!f)return;if(me&&fixtureDistance(f,me.x,me.y)<90){interact(f);return;}pendingInteraction.current=id;const point=interactionPoint(f);navigate(point.x,point.y);setNotice(`Walking to ${zones.find(z=>z.id===f.zoneId)?.name}…`);};
-  const onMove=(p:Pick<Player,'x'|'y'|'direction'|'moving'|'seated'>)=>{room.move(p);if(pendingInteraction.current){const f=fixtures.find(item=>item.id===pendingInteraction.current);if(f&&fixtureDistance(f,p.x,p.y)<85){pendingInteraction.current=null;interact(f);}}};
+  const requestInteraction=(id:string,seatX?:number)=>{
+    if(usesOverlayPanel())setCompact(true);
+    setFollowId(null);
+    pendingInteraction.current=null;
+    const f=fixtures.find(item=>item.id===id);
+    if(!f||!me)return;
+    const seat=f.type==='sofa'||f.type==='chair';
+    const point=seat?availableSeat(f,{...me,x:seatX??me.x},room.players):interactionPoint(f);
+    if(!point){setNotice('That seat is occupied. Choose another seat.');return;}
+    const close=seat||f.type==='lamp'||f.type==='plant'?Math.hypot(point.x-me.x,point.y-me.y)<5:fixtureDistance(f,me.x,me.y)<90;
+    if(me.seatId===id||(!me.moving&&close)){interact(f);return;}
+    pendingInteraction.current=id;
+    navigate(point.x,point.y);
+    setNotice(`Walking to ${zones.find(z=>z.id===f.zoneId)?.name}…`);
+  };
+  const onMove=(p:Pick<Player,'x'|'y'|'direction'|'moving'|'seated'>)=>{room.move(p);if(!p.moving&&pendingInteraction.current){const f=fixtures.find(item=>item.id===pendingInteraction.current);pendingInteraction.current=null;if(f&&fixtureDistance(f,p.x,p.y)<85)interact(f);}};
   const submitJoin=async(event:React.FormEvent)=>{event.preventDefault();if(joining||!avatar.name.trim())return;setJoining(true);room.setError('');try{const account=await auth.saveAvatar(avatar);const options:JoinOptions={profile:account.avatar,roomId:joinMode==='public'?selectedRoom:roomCode.trim(),password,create:joinMode==='create',roomName};lastJoin.current=options;room.join(options);}catch(error){room.setError(error instanceof Error?error.message:'Unable to join. Please try again.');}finally{setJoining(false);}};
   const leave=()=>{setPanel('chat');setCompact(usesOverlayPanel());setNotifications(false);setReactions(false);setQuestion(false);setFocusOpen(false);setConversation('campus');setLastRead(Date.now());setFollowId(null);setPresenceOpen(false);media.stopAll();room.leave();setJoinOpen(false);setModal(null);setTarget(null);setNearby(undefined);pendingInteraction.current=null;setNotice('');};
   const upload=async(file?:File)=>{
@@ -176,8 +207,11 @@ function WorkplaceApp({auth}:{auth:ReturnType<typeof useAuth>}){
           {room.room?.private ? 'Private space' : 'Public space'}
         </span>
       </div>
+      <button className="finder-trigger" onClick={openFinder} aria-label="Find people and rooms" aria-keyshortcuts="Control+k Meta+k">
+        <Search size={17}/><span>Find people or rooms</span><kbd>{/Mac|iPhone|iPad/.test(navigator.platform) ? '⌘ K' : 'Ctrl K'}</kbd>
+      </button>
       <div className="header-actions">
-        <button className="team-stack" onClick={()=>showPanel('people')} aria-label={`View ${room.players.length} people online`}>
+        <button className="team-stack" title="View people" onClick={()=>showPanel('people')} aria-label={`View ${room.players.length} people online`}>
           {room.players.slice(0,3).map(p=><span key={p.id} aria-hidden="true"><AvatarPreview avatar={p} size={36} portrait still/></span>)}
           <strong>{room.players.length} online</strong>
         </button>
@@ -194,7 +228,7 @@ function WorkplaceApp({auth}:{auth:ReturnType<typeof useAuth>}){
       ] as const).map(({id,label,icon:Icon})=>{
         const active = panel===id && !compact;
         return <button key={id} aria-label={label} title={label} aria-expanded={active}
-          className={active ? 'active' : ''} onClick={()=>active ? setCompact(true) : showPanel(id)}>
+          data-panel={id} className={active ? 'active' : ''} onClick={()=>active ? setCompact(true) : showPanel(id)}>
           <Icon size={22}/><span>{label}</span>
         </button>;
       })}
@@ -206,15 +240,15 @@ function WorkplaceApp({auth}:{auth:ReturnType<typeof useAuth>}){
     </nav>
     <main className="world-main">
       <div className="world-viewport">
-      {me&&<World me={me} players={room.players} messages={room.messages} interactions={room.interactions} fixtureStates={room.fixtureStates} presentationZone={room.presentation?.zoneId} onRequest={f=>requestInteraction(f.id)} onCancelNavigate={()=>{pendingInteraction.current=null;setFollowId(null);}} zoom={zoom} target={target} blocked={focusOpen||!!modal||!!captureSources||room.status!=='connected'} onMove={onMove} onInteract={interact} onNearby={setNearby} onChat={writeMessage}/>}
+      {me&&<World me={me} players={room.players} messages={room.messages} interactions={room.interactions} fixtureStates={room.fixtureStates} presentationZone={room.presentation?.zoneId} onRequest={(f,x)=>requestInteraction(f.id,x)} onCancelNavigate={()=>{pendingInteraction.current=null;setFollowId(null);}} zoom={zoom} target={target} blocked={focusOpen||!!modal||!!captureSources||room.status!=='connected'} onMove={onMove} onInteract={f=>requestInteraction(f.id)} onNearby={setNearby} onChat={writeMessage}/>}
       <button className="room-pin" onClick={()=>showPanel('spaces')} title="Explore spaces">
-        <MapPin size={19}/><span>{currentZone?.name||'The Walkway'}</span><ChevronDown size={15}/>
+        <i data-room={currentZone?.id}><RoomIcon id={currentZone?.id}/></i><span>{currentZone?.name||'The Walkway'}</span><ChevronDown size={15}/>
       </button>
       {followId&&<button className="follow-chip" onClick={()=>follow(null)}><Navigation size={14}/>{room.players.find(p=>p.id===followId)?`Following ${room.players.find(p=>p.id===followId)?.name}`:'Teammate left · stop following'}<X size={13}/></button>}{me?.availability!=='available'&&<span className="focus-chip">{me?.availability==='focus'?'🌙 In the flow · conversations paused':'🍃 Be right back · conversations paused'}</span>}
       <RoomActivities zoneId={currentZone?.id} onRequest={requestInteraction}/>
       <CampusMiniMap players={room.players} id={room.id} onNavigate={walkTo}/>
       <div className="zoom-controls"><button aria-label="Zoom out" onClick={()=>setZoom(z=>Math.max(1,z-.35))}><Minus size={16}/></button><span>{Math.round(zoom*100)}%</span><button aria-label="Zoom in" onClick={()=>setZoom(z=>Math.min(5,z+.35))}><Plus size={16}/></button><button aria-label="Fit campus" onClick={()=>setZoom(1)}><Maximize2 size={15}/></button></div>
-      {nearby&&<button className="interaction-prompt" onClick={()=>{interact(nearby);}}><kbd>E</kbd>{nearby.type==='chair'&&me?.seatId===nearby.id?'Stand up':nearby.label}<ArrowRight size={14}/></button>}
+      {nearby&&<button className="interaction-prompt" onClick={()=>{requestInteraction(nearby.id);}}><kbd>E</kbd>{me?.seatId===nearby.id?'Stand up':nearby.label}<ArrowRight size={14}/></button>}
       {room.presentation&&currentZone?.id===(room.presentation.zoneId||'stage')&&presentationOpen&&<div className="stage-presentation"><div className="stage-presentation-top"><span><Radio size={13}/> LIVE PRESENTATION</span><button className="icon-btn" aria-label="Minimize presentation" onClick={()=>setPresentationOpen(false)}><Minus size={17}/></button></div><PresentationView assetToken={room.assetToken} key={room.presentation.url||room.presentation.ownerId} source={room.presentation} stream={presentationStream} mine={room.presentation.ownerId===room.id} onPage={page=>room.send({type:'slide',page})}/><div className="presentation-actions"><button onClick={()=>{setQuestion(true);writeMessage();}}>Ask a question</button><button onClick={()=>navigate((zones.find(z=>z.id===room.presentation?.zoneId)||zones[0]).entry.x,(zones.find(z=>z.id===room.presentation?.zoneId)||zones[0]).y+680+65)}>Leave presentation area</button>{room.presentation.ownerId===room.id&&<button className="danger" onClick={stopPresentation}>Stop presenting</button>}</div></div>}
       {room.presentation&&(!presentationOpen||currentZone?.id!==(room.presentation.zoneId||'stage'))&&<button className="live-presentation-chip" onClick={()=>{const point=presentationPoint(room.presentation!.zoneId||'stage');navigate(point.x,point.y);setPresentationOpen(true);}}><Radio size={14}/>{room.presentation.ownerName} is presenting <ArrowRight size={14}/></button>}
       <div className="video-strip">{media.localCamera&&<div className="video-tile"><MediaView stream={media.localCamera} muted/><span>You</span></div>}{nearPeople.filter(p=>p.camera).map(p=>{const stream=media.remotes.find(r=>r.id===p.id)?.camera;return stream?<div key={p.id} className="video-tile"><MediaView stream={stream} muted/><span>{p.name}</span></div>:null;})}</div></div><div className="world-bottomline">
@@ -243,6 +277,9 @@ function WorkplaceApp({auth}:{auth:ReturnType<typeof useAuth>}){
     {media.remotes.filter(r=>room.players.some(p=>p.id===r.id)).map(remote=><MediaView key={remote.id} stream={remote.audio} audio muted={deafened||!nearPeople.some(p=>p.id===remote.id)}/>)}
     {(notice||room.error)&&<div className="toast" role="status"><span>{notice||room.error}</span><button aria-label="Dismiss notification" onClick={()=>{setNotice('');room.setError('');}}><X size={15}/></button></div>}
     {captureSources&&<Dialog title="Choose what to share." onClose={()=>setCaptureSources(null)} wide><div className="capture-grid">{captureSources.map(source=><button key={source.id} onClick={async()=>{try{await window.electronAPI!.selectScreenSource(source.id);setCaptureSources(null);await shareScreen();}catch{setNotice('That window is no longer available. Choose another source.');}}}><img src={source.thumbnail} alt=""/><strong>{source.name}</strong></button>)}</div>{!captureSources.length&&<p>No windows are available. Check your screen recording permissions.</p>}</Dialog>}
+    {modal==='finder' && <CampusFinder players={room.players} id={room.id} onNavigate={walkTo}
+      onMessage={id=>{ setQuestion(false); setConversation(`dm:${id}`); writeMessage(); }}
+      onClose={()=>setModal(null)}/>}
     <FocusSession open={focusOpen} onOpen={()=>setFocusOpen(true)} onClose={()=>setFocusOpen(false)} me={me} send={room.send}/>
     {modal==='arcade'&&<BreakGame onClose={()=>setModal(null)}/>}
     {modal==='books'&&<ResourceLibrary room={room} shelfId={selectedShelf} onClose={()=>setModal(null)}/>}
