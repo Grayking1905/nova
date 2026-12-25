@@ -1,8 +1,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { audible, canStand, findPath, fixtures, zones, SPAWN, WORLD, interactionPoint, fixtureDistance } from './map.ts';
+import { audible, availableSeat, nearbyFixture, seatPoints, canStand, findPath, fixtures, zones, SPAWN, WORLD, interactionPoint, fixtureDistance } from './map.ts';
 import { followPoint } from './follow.ts';
-import { zoneAt } from './map.ts';
+import { zoneAt, fixtureAt } from './map.ts';
 
 test('all nine room entrances are reachable through furniture and walls',()=>{
   for(const start of zones)for(const end of zones){
@@ -47,5 +47,42 @@ test('following keeps teammates in the same room at entrances and occupied seats
   for(const z of zones){
     const positions=[z.entry,...fixtures.filter(f=>f.zoneId===z.id&&f.type==='chair').map(f=>({x:f.x+f.w/2,y:f.y+f.h-8}))];
     for(const player of positions){const point=followPoint(player);assert.ok(canStand(point.x,point.y));assert.equal(zoneAt(point.x,point.y)?.id,z.id);assert.ok(findPath(SPAWN,point).length);assert.ok(audible(player,point));}
+  }
+});
+
+test('every clickable fixture can be targeted at its centre',()=>{
+  for(const f of fixtures.filter(f=>f.label)) {
+    assert.equal(fixtureAt(f.x+f.w/2,f.y+f.h/2)?.id,f.id);
+  }
+});
+
+test('clicking the clip-on lamp takes precedence over its desk',()=>{
+  const lamp=fixtures.find(f=>f.id==='work-lamp');
+  assert.equal(fixtureAt(lamp.x+15,lamp.y+10)?.id,lamp.id);
+  assert.equal(fixtureAt(lamp.x-18,lamp.y+10)?.id,'desk-8');
+});
+
+test('seat, lamp and plant approaches are walkable and keep the correct keyboard action',()=>{
+  for(const f of fixtures.filter(f=>['lamp','sofa','plant','chair'].includes(f.type))){
+    const points=f.type==='sofa'?seatPoints(f):[interactionPoint(f)];
+    assert.ok(points.length>0,f.id);
+    for(const point of points){
+      assert.ok(canStand(point.x,point.y),f.id);
+      assert.equal(nearbyFixture(point.x,point.y)?.id,f.id);
+      assert.deepEqual(findPath(SPAWN,point).at(-1),point,f.id);
+    }
+  }
+});
+
+test('every wide sofa seats three teammates and a full sofa rejects another occupant',()=>{
+  const sofas=fixtures.filter(f=>f.type==='sofa');
+  assert.equal(sofas.flatMap(seatPoints).length,13);
+  for(const sofa of sofas){
+    const points=seatPoints(sofa);
+    assert.equal(points.length,sofa.w>200?3:1);
+    const players=points.map((point,i)=>({...point,seatId:sofa.id,id:String(i)}));
+    const me={...points[0],id:'visitor'};
+    assert.equal(availableSeat(sofa,me,players),undefined);
+    assert.deepEqual(availableSeat(sofa,me,players.slice(1)),points[0]);
   }
 });

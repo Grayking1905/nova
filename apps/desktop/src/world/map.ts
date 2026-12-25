@@ -19,7 +19,7 @@ export const AUDIO_RADIUS=420;
 export const SPAWN = { x:1800, y:1480 };
 export const fixtures: Fixture[] = [];
 function add(z:Zone,id:string,type:FixtureType,x:number,y:number,w:number,h:number,label?:string,color?:string,variant?:string) {
-  const f:Fixture={id,type,zoneId:z.id,x:z.x+x,y:z.y+y,w,h,label:label||(type==='sofa'?'Fluff the cushions':type==='table'?'Gather around the table':undefined),color,variant};
+  const f:Fixture={id,type,zoneId:z.id,x:z.x+x,y:z.y+y,w,h,label:label||(type==='sofa'?(id==='garden-bench'?'Sit on the bench':'Sit on the sofa'):type==='table'?'Gather around the table':undefined),color,variant};
   fixtures.push(f);return f;
 }
 function seat(z:Zone,id:string,x:number,y:number) { add(z,id,'chair',x,y,52,54,'Take a seat'); }
@@ -58,7 +58,7 @@ for(const z of zones) {
     add(z,'hub-directory','noticeboard',810,195,122,130,'Explore campus');
     add(z,'hub-books','shelf',65,365,145,54,'Open shared resource library');
     add(z,'hub-sofa','sofa',355,430,350,83,undefined,'#aaa08b');
-    [250,420,590,760].forEach((x,i)=>{seat(z,`hub-seat-a-${i}`,x,340);seat(z,`hub-seat-b-${i}`,x,525);});
+    [250,420,590,760].forEach((x,i)=>{seat(z,`hub-seat-a-${i}`,x,340);seat(z,`hub-seat-b-${i}`,[165,293,715,797][i],515);});
   } else if(z.id==='garden') {
     add(z,'garden-fountain','fountain',410,280,240,150,'Take a water break');
     add(z,'garden-bench','sofa',345,140,370,80,undefined,'#568f79');
@@ -71,7 +71,7 @@ for(const z of zones) {
     add(z,'lounge-sofa-2','sofa',610,265,310,85,undefined,'#bd8379');
     add(z,'lounge-table','table',215,410,145,80);
     add(z,'lounge-table-2','table',695,410,145,80);
-    [125,390,605,870].forEach((x,i)=>{seat(z,`lounge-seat-a-${i}`,x,370);seat(z,`lounge-seat-b-${i}`,x,525);});
+    [125,390,605,870].forEach((x,i)=>{seat(z,`lounge-seat-a-${i}`,x,370);seat(z,`lounge-seat-b-${i}`,i===3?820:x,525);});
     add(z,'lounge-arcade','arcade',60,115,92,112,'Play a quick break game');
   } else if(z.id==='library') {
     [110,375,640].forEach((x,i)=>add(z,`library-shelf-${i}`,'shelf',x,130,180,65,'Open shared resource library'));
@@ -92,9 +92,40 @@ export const obstacles: Rect[] = [
 export function canStand(x:number,y:number) {const r=15;return x>26&&y>26&&x<WORLD.width-26&&y<WORLD.height-26&&!obstacles.some(o=>x+r>o.x&&x-r<o.x+o.w&&y+r>o.y&&y-r<o.y+o.h);}
 export function zoneAt(x:number,y:number) {return zones.find(z=>x>z.x&&y>z.y&&x<z.x+z.w&&y<z.y+z.h);}
 export function fixtureDistance(f:Fixture,x:number,y:number) {return Math.hypot(Math.max(f.x-x,0,x-f.x-f.w),Math.max(f.y-y,0,y-f.y-f.h));}
-export function interactionPoint(f:Fixture) {if(f.approach)return f.approach;const options=[{x:f.x+f.w/2,y:f.y+f.h+55},{x:f.x+f.w+55,y:f.y+f.h/2},{x:f.x-55,y:f.y+f.h/2},{x:f.x+f.w/2,y:f.y-55}];return options.find(p=>canStand(p.x,p.y))||options[0];}
+// Feet stay on walkable ground. The seated pose shifts the body onto the cushion.
+export function seatPoints(f:Fixture) {
+  if(f.type==='chair')return [{x:f.x+f.w/2,y:f.y+f.h-8}];
+  if(f.type!=='sofa')return [];
+  const positions=f.w<200?[.5]:[.5,.21,.79];
+  return positions.map(t=>({x:f.x+f.w*t,y:f.y+f.h+18})).filter(p=>canStand(p.x,p.y));
+}
+
+type Occupant={id:string;seatId?:string|null;x:number;y:number};
+export function availableSeat(f:Fixture,me:Occupant,players:Occupant[]) {
+  const distance=(p:{x:number;y:number})=>Math.hypot(me.x-p.x,me.y-p.y);
+  return seatPoints(f).sort((a,b)=>distance(a)-distance(b))
+    .find(point=>!players.some(p=>p.id!==me.id&&p.seatId===f.id&&Math.abs(point.x-p.x)<40));
+}
+
+export function interactionPoint(f:Fixture) {
+  if(f.approach)return f.approach;
+  if(f.type==='lamp')return {x:f.x-20,y:f.y+f.h-1};
+  if(f.type==='plant'){
+    const point={x:f.x+(f.id.endsWith('0')||f.id.endsWith('2')?f.w+23:-23),y:f.y+f.h-1};
+    if(canStand(point.x,point.y))return point;
+  }
+  const seat=seatPoints(f)[0];
+  if(seat)return seat;
+  const options=[{x:f.x+f.w/2,y:f.y+f.h+55},{x:f.x+f.w+55,y:f.y+f.h/2},{x:f.x-55,y:f.y+f.h/2},{x:f.x+f.w/2,y:f.y-55}];return options.find(p=>canStand(p.x,p.y))||options[0];}
 export function presentationPoint(zoneId:string) {const f=fixtures.find(f=>f.zoneId===zoneId&&f.type==='screen');return f?interactionPoint(f):zones.find(z=>z.id===zoneId)!.entry;}
-export function nearbyFixture(x:number,y:number) {return fixtures.filter(f=>f.label).map(f=>({f,d:fixtureDistance(f,x,y)})).filter(({f,d})=>d<(f.type==='screen'||f.type==='board'?110:75)).sort((a,b)=>a.d-b.d)[0]?.f;}
+// Retain the intended E action at the end of a walk, even next to a chair.
+const approaches=fixtures.filter(f=>['plant','lamp','sofa'].includes(f.type)).flatMap(f=>
+  (f.type==='sofa'?seatPoints(f):[interactionPoint(f)]).map(point=>({f,...point}))
+);
+export function nearbyFixture(x:number,y:number) {
+  const match=approaches.find(p=>Math.abs(x-p.x)<5&&Math.abs(y-p.y)<5);
+  if(match)return match.f;
+  return fixtures.filter(f=>f.label).map(f=>({f,d:fixtureDistance(f,x,y)})).filter(({f,d})=>d<(f.type==='screen'||f.type==='board'?110:75)).sort((a,b)=>a.d-b.d)[0]?.f;}
 export function audible(a:{x:number;y:number;availability?:string},b:{x:number;y:number;availability?:string},presentationZone?:string) {if([a.availability,b.availability].some(status=>status==='focus'||status==='away'))return false;const za=zoneAt(a.x,a.y),zb=zoneAt(b.x,b.y);return za?.id===zb?.id&&(za?.audio==='room'||za?.id===presentationZone&&!!presentationZone||Math.hypot(a.x-b.x,a.y-b.y)<AUDIO_RADIUS);}
 
 // Cache the navigation grid once. Its dimensions follow the actual campus bounds.
@@ -120,12 +151,27 @@ export function findPath(start:{x:number;y:number},end:{x:number;y:number}) {
   if(!canStand(start.x,start.y))return [];
   if(canStand(end.x,end.y)&&clearSegment(start,end))return [{x:end.x,y:end.y}];
   const nearest=(p:{x:number;y:number},checkStart:boolean)=>{let best=-1,distance=Infinity;const px=Math.floor(p.x/step),py=Math.floor(p.y/step);for(let y=Math.max(1,py-7);y<=Math.min(rows-2,py+7);y++)for(let x=Math.max(1,px-7);x<=Math.min(cols-2,px+7);x++){const i=y*cols+x,q=cell(i),d=Math.hypot(q.x-p.x,q.y-p.y);if(walkable[i]&&d<distance&&(!checkStart||clearSegment(p,q))){best=i;distance=d;}}return best;};
-  const first=nearest(start,true),last=nearest(end,false);if(first<0||last<0)return [];
+  const first=nearest(start,true),last=nearest(end,canStand(end.x,end.y));if(first<0||last<0)return [];
   const previous=new Int32Array(cols*rows).fill(-2),queue=new Int32Array(cols*rows);let head=0,tail=1;queue[0]=first;previous[first]=-1;
   while(head<tail){const i=queue[head++];if(i===last)break;for(const n of [i-1,i+1,i-cols,i+cols]){if(n<0||n>=previous.length||Math.abs((i%cols)-(n%cols))>1||previous[n]!==-2||!walkable[n])continue;previous[n]=i;queue[tail++]=n;}}
   if(previous[last]===-2)return [];
   const route:{x:number;y:number}[]=[];for(let i=last;i!==-1;i=previous[i])route.push(cell(i));route.reverse();
   const corners=route.filter((p,i)=>i===0||i===route.length-1||((p.x-route[i-1].x)!==(route[i+1].x-p.x))||((p.y-route[i-1].y)!==(route[i+1].y-p.y)));
   if(corners.length>1&&clearSegment(start,corners[1]))corners.shift();
+  if(canStand(end.x,end.y)&&clearSegment(corners[corners.length-1],end))corners.push({x:end.x,y:end.y});
   return corners;
+}
+
+// Pick the frontmost visible prop, including the lamp mounted on desk eight.
+export function fixtureDepth(f:Fixture) {
+  return f.y+f.h-(f.type==='chair'?20:f.type==='lamp'?5:0);
+}
+export function fixtureAt(x:number,y:number) {
+  let hit:Fixture|undefined;
+  for(const f of fixtures) {
+    const top=f.type==='lamp'||f.type==='chair'||f.type==='sofa'?f.y-11:f.y;
+    if(!f.label||x<f.x||x>f.x+f.w||y<top||y>f.y+f.h)continue;
+    if(!hit||fixtureDepth(f)>=fixtureDepth(hit))hit=f;
+  }
+  return hit;
 }
